@@ -1,0 +1,195 @@
+openapi: 3.0.3
+info:
+  title: StoryHelper Series/Book/Chapter API
+  version: 0.1.0
+paths:
+  /api/series:
+    get:
+      summary: List active series for selection screen
+      responses:
+        '200':
+          description: Series list
+    post:
+      summary: Create a series
+      responses:
+        '201':
+          description: Series created
+
+  /api/series/{seriesId}:
+    get:
+      summary: Get series detail including navigation metadata
+      parameters:
+        - in: path
+          name: seriesId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Series detail
+    delete:
+      summary: Soft delete series
+      parameters:
+        - in: path
+          name: seriesId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '204':
+          description: Series soft-deleted
+
+  /api/series/{seriesId}/books:
+    get:
+      summary: List books in contiguous order for a series
+      parameters:
+        - in: path
+          name: seriesId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Ordered books list
+    post:
+      summary: Create a book in an existing series
+      parameters:
+        - in: path
+          name: seriesId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '201':
+          description: Book created
+        '422':
+          description: Contiguous order validation failed
+
+  /api/books:
+    post:
+      summary: Create stand-alone book with auto-created stand-alone series
+      responses:
+        '201':
+          description: Stand-alone series and book created
+
+  /api/books/{bookId}:
+    get:
+      summary: Get book detail and character tab summary
+      parameters:
+        - in: path
+          name: bookId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Book detail
+
+  /api/books/{bookId}/chapters:
+    get:
+      summary: List chapters in contiguous order for a book
+      parameters:
+        - in: path
+          name: bookId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Ordered chapters list
+    post:
+      summary: Create chapter in a book
+      parameters:
+        - in: path
+          name: bookId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '201':
+          description: Chapter created
+        '422':
+          description: Contiguous order validation failed
+
+  /api/series/{seriesId}/characters:
+    get:
+      summary: List characters in a series
+      parameters:
+        - in: path
+          name: seriesId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Characters in series
+
+  /api/books/{bookId}/characters:
+    get:
+      summary: List characters associated with a book
+      parameters:
+        - in: path
+          name: bookId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Characters for book
+
+  /api/characters/{characterId}/book-associations:
+    post:
+      summary: Associate character to a book in same series
+      parameters:
+        - in: path
+          name: characterId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '201':
+          description: Association created
+        '409':
+          description: Cross-series association rejected
+
+  /api/characters/{characterId}/chapter-associations:
+    post:
+      summary: Associate character to a chapter in same series
+      parameters:
+        - in: path
+          name: characterId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '201':
+          description: Association created
+        '409':
+          description: Cross-series association rejected
+
+  /api/characters/{characterId}/series:
+    patch:
+      summary: Reassign character series when no links exist
+      parameters:
+        - in: path
+          name: characterId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Series updated
+        '409':
+          description: Reassignment blocked due to existing links

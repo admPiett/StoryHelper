@@ -1,0 +1,154 @@
+# StoryHelper
+
+A Story Bible application to help track characters, locations, items, and plot events.
+
+## Tech Stack
+
+| Layer    | Technology                                  |
+|----------|---------------------------------------------|
+| Backend  | Java 21 · Spring Boot 3 · WebFlux · R2DBC  |
+| Database | H2 (file-based, reactive via R2DBC)         |
+| Frontend | React 19 · TypeScript · Vite · Shadcn/UI   |
+| Styling  | Tailwind CSS v4                             |
+
+---
+
+## Getting Started
+
+### Backend
+
+Requirements: **JDK 21**, **Maven 3.9+**
+
+```bash
+cd backend
+mvn spring-boot:run
+```
+
+The API will be available at `http://localhost:8080/api`.
+
+### PostgreSQL with Docker (Persistent Data)
+
+From the repository root:
+
+```bash
+docker compose up -d db
+```
+
+Data is persisted in the named Docker volume `pgdata`.
+
+Important:
+
+- `docker compose stop` keeps data.
+- `docker compose down` keeps data.
+- `docker compose down -v` deletes the `pgdata` volume and all database data.
+
+Useful checks:
+
+```bash
+docker volume ls
+docker volume inspect storyhelper_pgdata
+```
+
+### Frontend
+
+Requirements: **Node 20+**
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+The UI will be available at `http://localhost:5173`.
+
+---
+
+## API Reference
+
+| Method | Endpoint                                   | Description                    |
+|--------|--------------------------------------------|--------------------------------|
+| GET    | `/api/series`                              | List active series navigation info |
+| GET    | `/api/series/{id}`                         | Get navigation info for one series |
+| POST   | `/api/series`                              | Create a new series (title + description) |
+| GET    | `/api/books?seriesId={id}`                 | List books in a series (ordered) |
+| GET    | `/api/books/{id}`                          | Get book by ID |
+| POST   | `/api/books`                               | Create book (auto-creates stand-alone series when `seriesId` omitted) |
+| PUT    | `/api/books/{id}`                          | Update book |
+| DELETE | `/api/books/{id}`                          | Delete book |
+| GET    | `/api/chapters?bookId={id}`                | List chapters in a book (ordered) |
+| GET    | `/api/chapters/{id}`                       | Get chapter by ID |
+| POST   | `/api/chapters`                            | Create chapter |
+| PUT    | `/api/chapters/{id}`                       | Update chapter |
+| DELETE | `/api/chapters/{id}`                       | Delete chapter |
+| GET    | `/api/characters`                          | List all (optional `?search=`) |
+| GET    | `/api/characters/{id}`                     | Get by ID                      |
+| GET    | `/api/characters?seriesId={id}`            | List characters in a series |
+| GET    | `/api/characters/by-book/{bookId}`         | List characters associated with a book |
+| POST   | `/api/characters`                          | Create character               |
+| PUT    | `/api/characters/{id}`                     | Update character               |
+| DELETE | `/api/characters/{id}`                     | Delete character               |
+| POST   | `/api/characters/{id}/relationships`       | Add relationship               |
+| DELETE | `/api/characters/relationships/{relId}`    | Remove relationship            |
+| POST   | `/api/characters/{charId}/books/{bookId}` | Associate character to book |
+| DELETE | `/api/characters/{charId}/books/{bookId}` | Remove character from book |
+| POST   | `/api/characters/{charId}/chapters/{chapterId}` | Associate character to chapter |
+| DELETE | `/api/characters/{charId}/chapters/{chapterId}` | Remove character from chapter |
+
+---
+
+## Story Hierarchy
+
+The app now uses this hierarchy:
+
+- Series -> Books -> Chapters
+- Characters belong to exactly one series
+- Characters can be associated with books/chapters in that same series only
+- Character relationships are allowed only within the same series
+
+Navigation behavior:
+
+- First page: series selection
+- Main screen includes "Create Series" action
+- Series with one book: navigates directly to that book page
+- Series with multiple books: opens book selection page with a series-characters tab
+- Book page: chapter list and book-characters tab
+
+---
+
+## Typical Flow
+
+1. Open `/` and pick a series.
+2. If the series has one book, the app routes directly to `/book/{id}`.
+3. If the series has multiple books, choose a book from `/series/{seriesId}`.
+4. Manage chapters in the selected book.
+5. Assign/remove characters at series scope and book scope.
+6. Edit characters directly from series tab, book tab, and standalone characters page.
+
+---
+
+## Character Fields
+
+| Field       | Required                          |
+|-------------|-----------------------------------|
+| firstName   | At least one of first/last name   |
+| lastName    | At least one of first/last name   |
+| middleName  | Optional                          |
+| title       | Optional                          |
+| age         | Optional                          |
+| biography   | Optional                          |
+| height      | Optional                          |
+| weight      | Optional                          |
+| gender      | Optional                          |
+| eyeColor    | Optional                          |
+| hairColor   | Optional                          |
+
+Edit rules:
+
+- Character series assignment is fixed during edit.
+- To move a character to another series, create a new character in the target series.
+
+---
+
+## Relationships
+
+Relationships are directional. To model "Aragorn married to Arwen" and "Arwen married to Aragorn", add two separate relationship entries — one from each character's perspective.

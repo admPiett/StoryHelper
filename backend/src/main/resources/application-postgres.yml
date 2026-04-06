@@ -1,0 +1,28 @@
+# Spring profile: postgres
+# Activate with: --spring.profiles.active=postgres
+# or set environment variable: SPRING_PROFILES_ACTIVE=postgres
+#
+# Run postgres/schema.sql once against your database before starting,
+# then optionally run postgres/data.sql for seed data.
+#
+# Required environment variables (or override below):
+#   DB_HOST     - Postgres host          (default: localhost)
+#   DB_PORT     - Postgres port          (default: 5432)
+#   DB_NAME     - Database name          (default: storyhelper)
+#   DB_USER     - Database username      (default: storyhelper)
+#   DB_PASSWORD - Database password      (default: storyhelper)
+
+spring:
+  r2dbc:
+    url: r2dbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:mydatabase}
+    username: ${DB_USER:myuser}
+    password: ${DB_PASSWORD:mypassword}
+    pool:
+      initial-size: 2
+      max-size: 10
+      max-idle-time: 30m
+
+  # Schema is managed manually for Postgres — disable auto-init
+  sql:
+    init:
+      mode: never

@@ -1,0 +1,174 @@
+openapi: 3.0.3
+info:
+  title: StoryHelper Series and Character Edit Controls API
+  version: 0.1.0
+paths:
+  /api/series:
+    get:
+      summary: List active series for the main selection screen
+      responses:
+        '200':
+          description: Series list
+    post:
+      summary: Create a new series from main screen input
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title:
+                  type: string
+                description:
+                  type: string
+            examples:
+              createSeries:
+                value:
+                  title: "Chronicles of Ember"
+                  description: "Standalone fantasy saga"
+      responses:
+        '201':
+          description: Series created
+          content:
+            application/json:
+              examples:
+                created:
+                  value:
+                    id: 42
+                    title: "Chronicles of Ember"
+                    description: "Standalone fantasy saga"
+        '400':
+          description: Validation failed
+        '409':
+          description: Duplicate series title conflict (case-insensitive)
+
+  /api/characters/{characterId}:
+    get:
+      summary: Get character details for character pages
+      parameters:
+        - in: path
+          name: characterId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Character detail
+        '404':
+          description: Character not found
+    put:
+      summary: Update character profile fields (series assignment remains fixed)
+      parameters:
+        - in: path
+          name: characterId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                firstName:
+                  type: string
+                middleName:
+                  type: string
+                lastName:
+                  type: string
+                title:
+                  type: string
+                age:
+                  type: integer
+                biography:
+                  type: string
+                height:
+                  type: string
+                weight:
+                  type: string
+                gender:
+                  type: string
+                eyeColor:
+                  type: string
+                hairColor:
+                  type: string
+                seriesId:
+                  type: integer
+                  format: int64
+                  description: Ignored/rejected in edit flow; series assignment cannot be changed here
+            examples:
+              fullEdit:
+                value:
+                  firstName: "Aria"
+                  middleName: "Storm"
+                  lastName: "Vale"
+                  title: "Captain"
+                  age: 34
+                  biography: "Commander of the western fleet"
+                  height: "6ft"
+                  weight: "180"
+                  gender: "Non-binary"
+                  eyeColor: "Green"
+                  hairColor: "Black"
+                  seriesId: 1
+      responses:
+        '200':
+          description: Character updated
+          content:
+            application/json:
+              examples:
+                updated:
+                  value:
+                    id: 101
+                    seriesId: 1
+                    firstName: "Aria"
+                    middleName: "Storm"
+                    lastName: "Vale"
+                    title: "Captain"
+                    age: 34
+                    biography: "Commander of the western fleet"
+                    height: "6ft"
+                    weight: "180"
+                    gender: "Non-binary"
+                    eyeColor: "Green"
+                    hairColor: "Black"
+                    relationships: []
+        '400':
+          description: Validation failed
+        '404':
+          description: Character not found
+        '409':
+          description: Business rule conflict
+
+  /api/series/{seriesId}/characters:
+    get:
+      summary: List characters for series characters tab
+      parameters:
+        - in: path
+          name: seriesId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Characters in selected series
+
+  /api/characters/by-book/{bookId}:
+    get:
+      summary: List characters for book characters tab
+      parameters:
+        - in: path
+          name: bookId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Characters associated with selected book
