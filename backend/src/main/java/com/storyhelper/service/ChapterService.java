@@ -1,5 +1,6 @@
 package com.storyhelper.service;
 
+import com.storyhelper.dto.MentionSourceType;
 import com.storyhelper.exception.ContiguousOrderingException;
 import com.storyhelper.model.Chapter;
 import com.storyhelper.repository.ChapterRepository;
@@ -17,6 +18,7 @@ import java.time.LocalDateTime;
 public class ChapterService {
 
     private final ChapterRepository chapterRepository;
+    private final MentionService mentionService;
 
     /**
      * Create a new chapter with contiguous order validation.
@@ -100,7 +102,10 @@ public class ChapterService {
                     chapter.setDescription(description);
                     chapter.setOrderNumber(orderNumber);
                     chapter.setUpdatedAt(LocalDateTime.now());
-                    return chapterRepository.save(chapter);
+                    return chapterRepository.save(chapter)
+                            .flatMap(saved -> mentionService
+                                    .replaceSourceMentions(MentionSourceType.CHAPTER, saved.getId(), saved.getDescription())
+                                    .thenReturn(saved));
                 });
     }
 

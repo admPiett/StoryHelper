@@ -101,6 +101,42 @@ export interface ChapterRequest {
   orderNumber: number
 }
 
+export type MentionSourceType = 'SERIES' | 'BOOK' | 'CHAPTER' | 'CHARACTER'
+
+export interface MentionSuggestion {
+  characterId: number
+  displayName: string
+  disambiguationLabel?: string
+}
+
+export interface MentionResolveRequest {
+  sourceType: MentionSourceType
+  sourceId: number
+  description: string
+}
+
+export interface MentionPreviewRequest {
+  sourceType: MentionSourceType
+  sourceId: number
+  description: string
+}
+
+export type RenderedMentionSegmentType = 'TEXT' | 'MENTION_LINK' | 'MENTION_MISSING'
+
+export interface RenderedMentionSegment {
+  type: RenderedMentionSegmentType
+  text: string
+  characterId?: number
+  href?: string
+}
+
+export interface CharacterReferenceItem {
+  sourceType: MentionSourceType
+  sourceId: number
+  sourceTitle: string
+  excerpt?: string
+}
+
 export const characterApi = {
   getAll: (search?: string, seriesId?: number) =>
     api.get<Character[]>('/characters', {
@@ -126,6 +162,8 @@ export const characterApi = {
     api.post(`/characters/${characterId}/chapters/${chapterId}`),
   removeFromChapter: (characterId: number, chapterId: number) =>
     api.delete(`/characters/${characterId}/chapters/${chapterId}`),
+  getCharacterReferences: (characterId: number) =>
+    api.get<CharacterReferenceItem[]>(`/characters/${characterId}/references`),
 }
 
 export const seriesApi = {
@@ -149,6 +187,22 @@ export const chapterApi = {
   create: (data: ChapterRequest) => api.post<Chapter>('/chapters', data),
   update: (id: number, data: ChapterRequest) => api.put<Chapter>(`/chapters/${id}`, data),
   delete: (id: number) => api.delete(`/chapters/${id}`),
+}
+
+export const mentionApi = {
+  getSuggestions: (q?: string, limit = 10) =>
+    api.get<MentionSuggestion[]>('/mentions/suggestions', {
+      params: {
+        ...(q ? { q } : {}),
+        limit,
+      },
+    }),
+  resolveDescriptionMentions: (payload: MentionResolveRequest) =>
+    api.post('/descriptions/mentions/resolve', payload),
+  previewDescriptionRender: (payload: MentionPreviewRequest) =>
+    api.post<RenderedMentionSegment[]>('/descriptions/preview-render', payload),
+  getCharacterReferences: (characterId: number) =>
+    api.get<CharacterReferenceItem[]>(`/characters/${characterId}/references`),
 }
 
 /**

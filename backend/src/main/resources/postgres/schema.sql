@@ -90,6 +90,22 @@ CREATE TABLE IF NOT EXISTS character_relationships (
     )
 );
 
+CREATE TABLE IF NOT EXISTS character_mentions (
+    id                  BIGSERIAL PRIMARY KEY,
+    source_type         VARCHAR(20) NOT NULL,
+    source_id           BIGINT NOT NULL,
+    target_character_id BIGINT,
+    mention_text        VARCHAR(255) NOT NULL,
+    start_offset        INT,
+    end_offset          INT,
+    created_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_mention_target_character
+        FOREIGN KEY (target_character_id) REFERENCES characters(id) ON DELETE SET NULL,
+    CONSTRAINT uk_mention_occurrence
+        UNIQUE (source_type, source_id, target_character_id, start_offset, end_offset)
+);
+
 -- -----------------------------------------------------------------------
 -- Indexes
 -- -----------------------------------------------------------------------
@@ -103,3 +119,5 @@ CREATE INDEX IF NOT EXISTS idx_character_chapters_char ON character_chapters(cha
 CREATE INDEX IF NOT EXISTS idx_character_chapters_chap ON character_chapters(chapter_id);
 CREATE INDEX IF NOT EXISTS idx_cr_source ON character_relationships(source_character_id);
 CREATE INDEX IF NOT EXISTS idx_cr_target ON character_relationships(target_character_id);
+CREATE INDEX IF NOT EXISTS idx_mentions_source ON character_mentions(source_type, source_id);
+CREATE INDEX IF NOT EXISTS idx_mentions_target ON character_mentions(target_character_id);

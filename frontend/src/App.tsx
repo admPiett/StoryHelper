@@ -13,6 +13,7 @@ function App() {
         <Route path="/series/:seriesId" element={<SeriesRoutePage />} />
         <Route path="/book/:bookId" element={<BookPage />} />
         <Route path="/characters" element={<CharactersPage />} />
+        <Route path="/characters/:characterId" element={<CharactersPage />} />
       </Routes>
       <Toaster richColors position="top-right" />
     </BrowserRouter>

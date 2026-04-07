@@ -25,6 +25,7 @@ import {
 import { BookForm } from '@/components/BookForm'
 import { CharacterEditDialog } from '@/components/CharacterEditDialog'
 import { CharacterSeriesForm } from '@/components/CharacterSeriesForm'
+import { MentionText } from '@/components/MentionText'
 import type { Book, BookRequest, Chapter, Character } from '@/lib/api'
 import { bookApi, chapterApi, characterApi, extractApiError, seriesApi } from '@/lib/api'
 
@@ -202,7 +203,12 @@ export function BookSelectionPage() {
                   <h2 className="font-semibold">{book.title}</h2>
                   <Badge variant="secondary">#{book.orderNumber}</Badge>
                 </div>
-                {book.description && <p className="text-sm text-muted-foreground">{book.description}</p>}
+                <MentionText
+                  text={book.description}
+                  sourceType="BOOK"
+                  sourceId={book.id}
+                  className="text-sm text-muted-foreground"
+                />
                 <div className="grid grid-cols-3 gap-2">
                   <Button size="sm" className="col-span-3" onClick={() => navigate(`/book/${book.id}`)}>
                     Open Book

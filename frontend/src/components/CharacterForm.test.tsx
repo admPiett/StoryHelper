@@ -1,12 +1,25 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { CharacterForm } from '@/components/CharacterForm'
+
+const mentionApiMock = vi.hoisted(() => ({
+  resolveDescriptionMentions: vi.fn(),
+}))
+
+vi.mock('@/lib/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/api')>()
+  return {
+    ...actual,
+    mentionApi: mentionApiMock,
+  }
+})
 
 describe('CharacterForm', () => {
   it('renders all character fields and maps submit payload', async () => {
     const user = userEvent.setup()
     const onSubmit = vi.fn()
+    mentionApiMock.resolveDescriptionMentions.mockResolvedValue({ data: { mentionCount: 0, mentions: [] } })
 
     render(
       <CharacterForm
@@ -45,20 +58,22 @@ describe('CharacterForm', () => {
 
     await user.click(screen.getByRole('button', { name: /update character/i }))
 
-    expect(onSubmit).toHaveBeenCalledTimes(1)
-    expect(onSubmit).toHaveBeenCalledWith({
-      seriesId: 5,
-      firstName: 'Aria',
-      middleName: 'Storm',
-      lastName: 'Vale',
-      title: 'Captain',
-      age: 34,
-      biography: 'Commander',
-      height: '6ft',
-      weight: '180',
-      gender: 'Non-binary',
-      eyeColor: 'Green',
-      hairColor: 'Black',
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledTimes(1)
+      expect(onSubmit).toHaveBeenCalledWith({
+        seriesId: 5,
+        firstName: 'Aria',
+        middleName: 'Storm',
+        lastName: 'Vale',
+        title: 'Captain',
+        age: 34,
+        biography: 'Commander',
+        height: '6ft',
+        weight: '180',
+        gender: 'Non-binary',
+        eyeColor: 'Green',
+        hairColor: 'Black',
+      })
     })
   })
 })

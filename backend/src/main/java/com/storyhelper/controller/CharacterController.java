@@ -1,6 +1,7 @@
 package com.storyhelper.controller;
 
 import com.storyhelper.dto.CharacterRequest;
+import com.storyhelper.dto.CharacterReferenceResponse;
 import com.storyhelper.dto.CharacterResponse;
 import com.storyhelper.dto.RelationshipRequest;
 import com.storyhelper.service.CharacterService;
@@ -35,6 +36,11 @@ public class CharacterController {
     @GetMapping("/{id}")
     public Mono<CharacterResponse> getCharacterById(@PathVariable Long id) {
         return characterService.getCharacterById(id);
+    }
+
+    @GetMapping("/{id}/references")
+    public Flux<CharacterReferenceResponse> getCharacterReferences(@PathVariable Long id) {
+        return characterService.getCharacterReferences(id);
     }
 
     @GetMapping("/by-book/{bookId}")

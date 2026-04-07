@@ -1,0 +1,238 @@
+openapi: 3.0.3
+info:
+  title: StoryHelper Mention Linking API
+  version: 0.1.0
+paths:
+  /api/mentions/suggestions:
+    get:
+      summary: Get character type-ahead suggestions for mention insertion after '{{'
+      parameters:
+        - in: query
+          name: q
+          required: false
+          schema:
+            type: string
+          description: Text typed after '{{' used to filter character names
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            default: 10
+      responses:
+        '200':
+          description: Suggestion list
+          content:
+            application/json:
+              examples:
+                matchByPrefix:
+                  summary: Suggestions for typed prefix
+                  value:
+                    - characterId: 42
+                      displayName: Captain Aria Vale
+                      disambiguationLabel: ID 42
+                    - characterId: 77
+                      displayName: Aria Vale
+                      disambiguationLabel: ID 77
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    characterId:
+                      type: integer
+                      format: int64
+                    displayName:
+                      type: string
+                    disambiguationLabel:
+                      type: string
+
+  /api/descriptions/preview-render:
+    post:
+      summary: Preview rendered description segments with mention links and missing-reference markers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            examples:
+              seriesDescription:
+                value:
+                  sourceType: SERIES
+                  sourceId: 1
+                  description: "Prologue for {{Captain Aria Vale}} and {{Missing Person}}"
+            schema:
+              type: object
+              required: [sourceType, sourceId, description]
+              properties:
+                sourceType:
+                  type: string
+                  enum: [SERIES, BOOK, CHAPTER, CHARACTER]
+                sourceId:
+                  type: integer
+                  format: int64
+                description:
+                  type: string
+      responses:
+        '200':
+          description: Rendered segments
+          content:
+            application/json:
+              examples:
+                mixedSegments:
+                  value:
+                    - type: TEXT
+                      text: "Prologue for "
+                    - type: MENTION_LINK
+                      text: "{{Captain Aria Vale}}"
+                      characterId: 42
+                      href: "/characters?characterId=42"
+                    - type: TEXT
+                      text: " and "
+                    - type: MENTION_MISSING
+                      text: "{{Missing Person}}"
+
+  /api/descriptions/mentions/resolve:
+    post:
+      summary: Resolve mention tokens to character IDs for save-time validation and persistence
+      requestBody:
+        required: true
+        content:
+          application/json:
+            examples:
+              characterBiography:
+                value:
+                  sourceType: CHARACTER
+                  sourceId: 10
+                  description: "Mentored by {{Captain Aria Vale}}"
+            schema:
+              type: object
+              required: [sourceType, sourceId, description]
+              properties:
+                sourceType:
+                  type: string
+                  enum: [SERIES, BOOK, CHAPTER, CHARACTER]
+                sourceId:
+                  type: integer
+                  format: int64
+                description:
+                  type: string
+      responses:
+        '200':
+          description: Resolution result with valid mentions and unresolved tokens
+          content:
+            application/json:
+              examples:
+                resolvedMentions:
+                  value:
+                    mentionCount: 1
+                    mentions:
+                      - characterId: 42
+                        mentionText: Captain Aria Vale
+                        startOffset: 12
+                        endOffset: 34
+        '409':
+          description: Ambiguous mention requiring explicit disambiguation
+          content:
+            application/json:
+              examples:
+                ambiguousToken:
+                  value:
+                    message: Ambiguous mention token: Aria Vale
+
+  /api/characters/{characterId}/references:
+    get:
+      summary: List all source entities that mention the target character
+      parameters:
+        - in: path
+          name: characterId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Character mention source list
+          content:
+            application/json:
+              examples:
+                reverseReferences:
+                  value:
+                    - sourceType: SERIES
+                      sourceId: 1
+                      sourceTitle: The Ember Saga
+                      excerpt: Captain Aria Vale
+                    - sourceType: CHAPTER
+                      sourceId: 12
+                      sourceTitle: Chapter 12 - The Siege
+                      excerpt: Captain Aria Vale
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    sourceType:
+                      type: string
+                      enum: [SERIES, BOOK, CHAPTER, CHARACTER]
+                    sourceId:
+                      type: integer
+                      format: int64
+                    sourceTitle:
+                      type: string
+                    excerpt:
+                      type: string
+
+  /api/series/{seriesId}:
+    put:
+      summary: Update series including description; mention mappings for source are refreshed on save
+      parameters:
+        - in: path
+          name: seriesId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Series updated with mention mappings synchronized
+
+  /api/books/{bookId}:
+    put:
+      summary: Update book including description; mention mappings for source are refreshed on save
+      parameters:
+        - in: path
+          name: bookId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Book updated with mention mappings synchronized
+
+  /api/chapters/{chapterId}:
+    put:
+      summary: Update chapter including description; mention mappings for source are refreshed on save
+      parameters:
+        - in: path
+          name: chapterId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Chapter updated with mention mappings synchronized
+
+  /api/characters/{characterId}:
+    put:
+      summary: Update character including biography; mention mappings for source are refreshed on save
+      parameters:
+        - in: path
+          name: characterId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Character updated with mention mappings synchronized

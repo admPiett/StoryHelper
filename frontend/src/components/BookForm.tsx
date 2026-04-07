@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
-import type { Book, BookRequest } from '@/lib/api'
+import { CharacterMentionInput } from '@/components/CharacterMentionInput'
+import { extractApiError, mentionApi, type Book, type BookRequest } from '@/lib/api'
 
 interface BookFormProps {
   book?: Book
@@ -46,10 +46,25 @@ export function BookForm({
     }
 
     setError(null)
+    const normalizedDescription = description.trim()
+
+    if (normalizedDescription) {
+      try {
+        await mentionApi.resolveDescriptionMentions({
+          sourceType: 'BOOK',
+          sourceId: book?.id ?? 0,
+          description: normalizedDescription,
+        })
+      } catch (err) {
+        setError(extractApiError(err, 'Description mentions could not be resolved'))
+        return
+      }
+    }
+
     await onSubmit({
       seriesId: defaultSeriesId,
       title: title.trim(),
-      description: description.trim() || undefined,
+      description: normalizedDescription || undefined,
       orderNumber,
     })
   }
@@ -68,10 +83,12 @@ export function BookForm({
 
       <div className="space-y-1">
         <Label htmlFor="book-description">Description</Label>
-        <Textarea
+        <CharacterMentionInput
           id="book-description"
           value={description}
-          onChange={(e) => setDescription(e.target.value)}
+          onChange={setDescription}
+          sourceType="BOOK"
+          sourceId={book?.id}
           placeholder="Optional description"
           className="min-h-[100px]"
         />

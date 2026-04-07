@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { SeriesForm } from '@/components/SeriesForm'
+import { MentionText } from '@/components/MentionText'
 import type { SeriesNavigationInfo } from '@/lib/api'
 import { extractApiError, seriesApi } from '@/lib/api'
 
@@ -104,6 +105,12 @@ export function SeriesSelectionPage() {
                 <div className="text-sm text-muted-foreground">
                   {entry.nextStep === 'BOOK_DIRECT' ? 'Opens directly to the only book' : 'Choose a book or view series characters'}
                 </div>
+                <MentionText
+                  text={entry.description}
+                  sourceType="SERIES"
+                  sourceId={entry.seriesId}
+                  className="text-sm text-muted-foreground"
+                />
                 <Button className="w-full" onClick={() => onSelect(entry)}>
                   Open Series
                 </Button>

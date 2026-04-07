@@ -1,10 +1,11 @@
 import { useForm } from 'react-hook-form'
+import { useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
+import { CharacterMentionInput } from '@/components/CharacterMentionInput'
 import {
   Select,
   SelectContent,
@@ -12,7 +13,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import type { Character, CharacterRequest, SeriesNavigationInfo } from '@/lib/api'
+import {
+  extractApiError,
+  mentionApi,
+  type Character,
+  type CharacterRequest,
+  type SeriesNavigationInfo,
+} from '@/lib/api'
 
 // Keep age as a plain string in the form and convert on submit to avoid Zod inference issues
 const schema = z
@@ -41,7 +48,7 @@ interface Props {
   character?: Character
   seriesOptions?: SeriesNavigationInfo[]
   defaultSeriesId?: number
-  onSubmit: (data: CharacterRequest) => void
+  onSubmit: (data: CharacterRequest) => Promise<void> | void
   onCancel: () => void
   isLoading?: boolean
 }
@@ -54,6 +61,8 @@ export function CharacterForm({
   onCancel,
   isLoading,
 }: Props) {
+  const [mentionError, setMentionError] = useState<string | null>(null)
+
   const {
     register,
     handleSubmit,
@@ -82,7 +91,7 @@ export function CharacterForm({
     },
   })
 
-  const handleFormSubmit = (values: FormValues) => {
+  const handleFormSubmit = async (values: FormValues) => {
     const ageNum =
       values.ageStr && values.ageStr.trim() !== ''
         ? parseInt(values.ageStr, 10)
@@ -96,14 +105,30 @@ export function CharacterForm({
       return
     }
 
-    onSubmit({
+    const normalizedBiography = values.biography?.trim()
+    setMentionError(null)
+
+    if (normalizedBiography) {
+      try {
+        await mentionApi.resolveDescriptionMentions({
+          sourceType: 'CHARACTER',
+          sourceId: character?.id ?? 0,
+          description: normalizedBiography,
+        })
+      } catch (err) {
+        setMentionError(extractApiError(err, 'Biography mentions could not be resolved'))
+        return
+      }
+    }
+
+    await onSubmit({
       seriesId: selectedSeriesId,
       firstName:  values.firstName  || undefined,
       middleName: values.middleName || undefined,
       lastName:   values.lastName   || undefined,
       title:      values.title      || undefined,
       age:        ageNum,
-      biography:  values.biography  || undefined,
+      biography:  normalizedBiography || undefined,
       height:     values.height     || undefined,
       weight:     values.weight     || undefined,
       gender:     values.gender     || undefined,
@@ -207,13 +232,18 @@ export function CharacterForm({
 
       <div className="space-y-1">
         <Label htmlFor="biography">Biography</Label>
-        <Textarea
+        <CharacterMentionInput
           id="biography"
+          value={watch('biography') ?? ''}
+          onChange={(next) => setValue('biography', next, { shouldDirty: true })}
+          sourceType="CHARACTER"
+          sourceId={character?.id}
           placeholder="Character background and history..."
           className="min-h-[120px]"
-          {...register('biography')}
         />
       </div>
+
+      {mentionError && <p className="text-sm text-destructive">{mentionError}</p>}
 
       <div className="flex justify-end gap-2 pt-2">
         <Button type="button" variant="outline" onClick={onCancel}>

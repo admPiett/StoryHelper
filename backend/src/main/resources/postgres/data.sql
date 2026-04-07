@@ -19,7 +19,7 @@ SELECT setval('series_id_seq', (SELECT MAX(id) FROM series));
 
 INSERT INTO books (id, series_id, title, description, order_number, created_at, updated_at)
 VALUES
-    (1, 1, 'The Fellowship of the Ring', 'Book 1: The journey begins.', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+    (1, 1, 'The Fellowship of the Ring', 'Book 1A: The journey begins.', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
     (2, 1, 'The Two Towers', 'Book 2: The war escalates.', 2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
     (3, 1, 'The Return of the King', 'Book 3: The final battle.', 3, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
 ON CONFLICT (id) DO NOTHING;

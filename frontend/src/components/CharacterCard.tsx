@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
 import { Pencil, Trash2, User } from 'lucide-react'
+import { MentionText } from '@/components/MentionText'
 
 interface Props {
   character: Character
@@ -52,9 +53,12 @@ export function CharacterCard({ character, onEdit, onDelete, onView }: Props) {
             {character.hairColor && <span>💇 {character.hairColor}</span>}
           </div>
         )}
-        {character.biography && (
-          <p className="text-sm text-muted-foreground line-clamp-2">{character.biography}</p>
-        )}
+        <MentionText
+          text={character.biography}
+          sourceType="CHARACTER"
+          sourceId={character.id}
+          className="text-sm text-muted-foreground line-clamp-2"
+        />
         {character.relationships.length > 0 && (
           <div className="flex flex-wrap gap-1 pt-1">
             {character.relationships.slice(0, 3).map((rel) => (

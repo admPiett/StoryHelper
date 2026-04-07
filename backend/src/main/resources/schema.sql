@@ -79,3 +79,19 @@ CREATE TABLE IF NOT EXISTS character_relationships (
     CONSTRAINT fk_source FOREIGN KEY (source_character_id) REFERENCES characters(id) ON DELETE CASCADE,
     CONSTRAINT fk_target FOREIGN KEY (target_character_id) REFERENCES characters(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS character_mentions (
+    id                  BIGINT AUTO_INCREMENT PRIMARY KEY,
+    source_type         VARCHAR(20) NOT NULL,
+    source_id           BIGINT NOT NULL,
+    target_character_id BIGINT,
+    mention_text        VARCHAR(255) NOT NULL,
+    start_offset        INT,
+    end_offset          INT,
+    created_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_mention_target_character
+        FOREIGN KEY (target_character_id) REFERENCES characters(id) ON DELETE SET NULL,
+    CONSTRAINT uk_mention_occurrence
+        UNIQUE (source_type, source_id, target_character_id, start_offset, end_offset)
+);

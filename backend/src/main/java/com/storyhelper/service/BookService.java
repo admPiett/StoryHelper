@@ -1,5 +1,6 @@
 package com.storyhelper.service;
 
+import com.storyhelper.dto.MentionSourceType;
 import com.storyhelper.exception.ContiguousOrderingException;
 import com.storyhelper.model.Book;
 import com.storyhelper.model.Series;
@@ -20,6 +21,7 @@ public class BookService {
 
     private final BookRepository bookRepository;
     private final SeriesRepository seriesRepository;
+    private final MentionService mentionService;
 
     /**
      * Create a new book in an existing series or auto-create a stand-alone series.
@@ -135,7 +137,10 @@ public class BookService {
                     book.setDescription(description);
                     book.setOrderNumber(orderNumber);
                     book.setUpdatedAt(LocalDateTime.now());
-                    return bookRepository.save(book);
+                    return bookRepository.save(book)
+                            .flatMap(saved -> mentionService
+                                    .replaceSourceMentions(MentionSourceType.BOOK, saved.getId(), saved.getDescription())
+                                    .thenReturn(saved));
                 });
     }
 

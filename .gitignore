@@ -21,6 +21,8 @@ spring-shell.log
 
 # Node / npm
 node_modules/
+dist/
+build/
 frontend/dist/
 frontend/.vite/
 frontend/dist-ssr/
@@ -43,5 +45,6 @@ desktop.ini
 
 # Environment
 .env
+.env*
 .env.local
 .env.*.local

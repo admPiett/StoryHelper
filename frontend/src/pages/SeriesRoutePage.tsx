@@ -4,6 +4,8 @@ import { toast } from 'sonner'
 import type { SeriesNavigationInfo } from '@/lib/api'
 import { seriesApi } from '@/lib/api'
 import { BookSelectionPage } from '@/pages/BookSelectionPage'
+import { MentionText } from '@/components/MentionText'
+import { Card } from '@/components/ui/card'
 
 export function SeriesRoutePage() {
   const { seriesId } = useParams<{ seriesId: string }>()
@@ -46,5 +48,20 @@ export function SeriesRoutePage() {
     return <Navigate to={`/book/${seriesInfo.defaultBookId}`} replace />
   }
 
-  return <BookSelectionPage />
+  return (
+    <>
+      <div className="max-w-6xl mx-auto px-4 pt-4">
+        <Card className="p-4 space-y-2">
+          <h2 className="font-semibold">{seriesInfo.title}</h2>
+          <MentionText
+            text={seriesInfo.description}
+            sourceType="SERIES"
+            sourceId={seriesInfo.seriesId}
+            className="text-sm text-muted-foreground"
+          />
+        </Card>
+      </div>
+      <BookSelectionPage />
+    </>
+  )
 }

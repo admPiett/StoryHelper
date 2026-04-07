@@ -1,6 +1,7 @@
 package com.storyhelper.service;
 
 import com.storyhelper.dto.SeriesNavigationInfo;
+import com.storyhelper.dto.MentionSourceType;
 import com.storyhelper.model.Book;
 import com.storyhelper.model.Series;
 import com.storyhelper.repository.BookRepository;
@@ -20,6 +21,7 @@ public class SeriesService {
 
     private final SeriesRepository seriesRepository;
     private final BookRepository bookRepository;
+    private final MentionService mentionService;
 
     /**
      * Get all active (non-deleted) series with computed navigation info.
@@ -82,7 +84,10 @@ public class SeriesService {
                     series.setTitle(title);
                     series.setDescription(description);
                     series.setUpdatedAt(LocalDateTime.now());
-                    return seriesRepository.save(series);
+                        return seriesRepository.save(series)
+                            .flatMap(saved -> mentionService
+                                .replaceSourceMentions(MentionSourceType.SERIES, saved.getId(), saved.getDescription())
+                                .thenReturn(saved));
                 });
     }
 

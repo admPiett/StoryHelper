@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Plus, Search, BookOpen, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -21,22 +22,27 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Separator } from '@/components/ui/separator'
 import { Badge } from '@/components/ui/badge'
-import type { Character, CharacterRequest, SeriesNavigationInfo } from '@/lib/api'
+import type { Character, CharacterReferenceItem, CharacterRequest, SeriesNavigationInfo } from '@/lib/api'
 import { characterApi, extractApiError, seriesApi } from '@/lib/api'
 import { CharacterCard } from '@/components/CharacterCard'
 import { CharacterEditDialog } from '@/components/CharacterEditDialog'
 import { CharacterForm } from '@/components/CharacterForm'
 import { RelationshipManager } from '@/components/RelationshipManager'
+import { MentionText } from '@/components/MentionText'
 
 function buildDisplayName(c: Character): string {
   return [c.title, c.firstName, c.middleName, c.lastName].filter(Boolean).join(' ')
 }
 
 export function CharactersPage() {
+  const { characterId } = useParams<{ characterId: string }>()
+  const [searchParams] = useSearchParams()
+
   const [characters, setCharacters] = useState<Character[]>([])
   const [search, setSearch] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
+  const [referenceItems, setReferenceItems] = useState<CharacterReferenceItem[]>([])
   const [seriesOptions, setSeriesOptions] = useState<SeriesNavigationInfo[]>([])
 
   // Dialogs
@@ -71,6 +77,51 @@ export function CharactersPage() {
     }, 300)
     return () => clearTimeout(timer)
   }, [search, loadCharacters])
+
+  useEffect(() => {
+    const queryId = searchParams.get('characterId')
+    const idFromRoute = characterId ?? queryId
+    if (!idFromRoute) {
+      return
+    }
+
+    const targetId = Number(idFromRoute)
+    if (!Number.isFinite(targetId)) {
+      return
+    }
+
+    const target = characters.find((c) => c.id === targetId)
+    if (target) {
+      setViewingCharacter(target)
+    }
+  }, [characterId, characters, searchParams])
+
+  useEffect(() => {
+    if (!viewingCharacter) {
+      setReferenceItems([])
+      return
+    }
+
+    let cancelled = false
+    const loadReferences = async () => {
+      try {
+        const { data } = await characterApi.getCharacterReferences(viewingCharacter.id)
+        if (!cancelled) {
+          setReferenceItems(data)
+        }
+      } catch (err) {
+        if (!cancelled) {
+          toast.error(extractApiError(err, 'Failed to load character references'))
+          setReferenceItems([])
+        }
+      }
+    }
+
+    void loadReferences()
+    return () => {
+      cancelled = true
+    }
+  }, [viewingCharacter])
 
   const handleCreate = async (data: CharacterRequest) => {
     setIsSaving(true)
@@ -249,10 +300,49 @@ export function CharactersPage() {
                     <Separator />
                     <div>
                       <p className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-1">Biography</p>
-                      <p className="text-sm whitespace-pre-wrap">{viewingCharacter.biography}</p>
+                      <MentionText
+                        text={viewingCharacter.biography}
+                        sourceType="CHARACTER"
+                        sourceId={viewingCharacter.id}
+                        className="text-sm whitespace-pre-wrap"
+                      />
                     </div>
                   </>
                 )}
+
+                <Separator />
+
+                {/* References */}
+                <div>
+                  <p className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-2">
+                    Mentioned In
+                  </p>
+                  {referenceItems.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">No references found.</p>
+                  ) : (
+                    <div className="space-y-2 text-sm">
+                      {Object.entries(
+                        referenceItems.reduce<Record<string, CharacterReferenceItem[]>>((acc, item) => {
+                          const key = item.sourceType
+                          if (!acc[key]) {
+                            acc[key] = []
+                          }
+                          acc[key].push(item)
+                          return acc
+                        }, {}),
+                      ).map(([sourceType, items]) => (
+                        <div key={sourceType}>
+                          <p className="font-medium">{sourceType}</p>
+                          <ul className="list-disc pl-5 text-muted-foreground">
+                            {items.map((item) => (
+                              <li key={`${sourceType}-${item.sourceId}`}>{item.sourceTitle}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
 
                 <Separator />
 

@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import type { SeriesRequest } from '@/lib/api'
+import { extractApiError, mentionApi, type SeriesRequest } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
+import { CharacterMentionInput } from '@/components/CharacterMentionInput'
 
 interface SeriesFormProps {
   isLoading?: boolean
@@ -26,9 +26,24 @@ export function SeriesForm({ isLoading, onSubmit, onCancel }: SeriesFormProps) {
     }
 
     setError(null)
+    const normalizedDescription = description.trim()
+
+    if (normalizedDescription) {
+      try {
+        await mentionApi.resolveDescriptionMentions({
+          sourceType: 'SERIES',
+          sourceId: 0,
+          description: normalizedDescription,
+        })
+      } catch (err) {
+        setError(extractApiError(err, 'Description mentions could not be resolved'))
+        return
+      }
+    }
+
     await onSubmit({
       title: normalizedTitle,
-      description: description.trim() || undefined,
+      description: normalizedDescription || undefined,
     })
   }
 
@@ -47,10 +62,11 @@ export function SeriesForm({ isLoading, onSubmit, onCancel }: SeriesFormProps) {
 
       <div className="space-y-1">
         <Label htmlFor="series-description">Description</Label>
-        <Textarea
+        <CharacterMentionInput
           id="series-description"
           value={description}
-          onChange={(e) => setDescription(e.target.value)}
+          onChange={setDescription}
+          sourceType="SERIES"
           placeholder="Optional description"
           className="min-h-[100px]"
         />

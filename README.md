@@ -82,6 +82,7 @@ The UI will be available at `http://localhost:5173`.
 | DELETE | `/api/chapters/{id}`                       | Delete chapter |
 | GET    | `/api/characters`                          | List all (optional `?search=`) |
 | GET    | `/api/characters/{id}`                     | Get by ID                      |
+| GET    | `/api/characters/{id}/references`          | List mention sources referencing this character |
 | GET    | `/api/characters?seriesId={id}`            | List characters in a series |
 | GET    | `/api/characters/by-book/{bookId}`         | List characters associated with a book |
 | POST   | `/api/characters`                          | Create character               |
@@ -93,6 +94,9 @@ The UI will be available at `http://localhost:5173`.
 | DELETE | `/api/characters/{charId}/books/{bookId}` | Remove character from book |
 | POST   | `/api/characters/{charId}/chapters/{chapterId}` | Associate character to chapter |
 | DELETE | `/api/characters/{charId}/chapters/{chapterId}` | Remove character from chapter |
+| GET    | `/api/mentions/suggestions?q={text}`       | Mention type-ahead suggestions |
+| POST   | `/api/descriptions/mentions/resolve`       | Resolve mention tokens to character IDs |
+| POST   | `/api/descriptions/preview-render`         | Preview rendered mention segments |
 
 ---
 
@@ -152,3 +156,26 @@ Edit rules:
 ## Relationships
 
 Relationships are directional. To model "Aragorn married to Arwen" and "Arwen married to Aragorn", add two separate relationship entries — one from each character's perspective.
+
+---
+
+## Mentions
+
+Description fields for series, books, chapters, and characters support mention syntax.
+
+Authoring:
+
+- Type `{{` to open character type-ahead suggestions.
+- Select a suggestion to insert a token like `{{Captain Aria Vale}}`.
+- On save, valid mentions are resolved to immutable character IDs.
+
+Rendering:
+
+- Valid mentions render as clickable links to the characters page context.
+- Invalid or partial tokens (for example `{{` without closing) remain plain text.
+- If a linked character becomes unavailable, the mention remains visible and is rendered as a non-clickable missing reference.
+
+Reverse references:
+
+- Each character view includes a references section showing where that character is mentioned.
+- Reference entries are grouped/labeled by source type (series, book, chapter, character).

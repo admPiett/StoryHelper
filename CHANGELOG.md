@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-04-06 - Author Name Linking (Feature 003)
+
+### Added
+- Mention authoring support in series, book, chapter, and character description fields using `{{...}}` syntax.
+- Mention type-ahead suggestions endpoint and frontend mention input component.
+- Mention resolution and preview-render APIs for save-time validation and display rendering.
+- Persisted mention mapping model/table (`character_mentions`) with source-scoped synchronization.
+- Character references endpoint and character-page references panel grouped by source type.
+- Automated tests for mention parsing, APIs, rendering, reverse references, and rename-stability.
+
+### Changed
+- Description update flows now refresh mention mappings for series, books, chapters, and character biographies.
+- Mention rendering now supports explicit missing-reference fallback for unavailable/deleted targets.
+- Character route handling now supports mention-link context (`/characters/:characterId` and query-based context).
+
+### Validation
+- Backend: `mvn clean compile` PASS, `mvn test` PASS (30 tests, 0 failures).
+- Frontend: `npm run build` PASS, `npm run test` PASS (9 test files, 9 passed).
+- SC-001 latency evidence captured in feature quickstart/research notes.
+
 ## 2026-04-04 - More Edit Controls (Feature 002)
 
 ### Added

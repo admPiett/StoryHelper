@@ -25,6 +25,7 @@ import {
 import { ChapterForm } from '@/components/ChapterForm'
 import { CharacterEditDialog } from '@/components/CharacterEditDialog'
 import { CharacterForm } from '@/components/CharacterForm'
+import { MentionText } from '@/components/MentionText'
 import {
   Select,
   SelectContent,
@@ -228,7 +229,12 @@ export function BookPage() {
                   <h2 className="font-medium">{chapter.title}</h2>
                   <Badge variant="outline">#{chapter.orderNumber}</Badge>
                 </div>
-                {chapter.description && <p className="text-sm text-muted-foreground mt-2">{chapter.description}</p>}
+                <MentionText
+                  text={chapter.description}
+                  sourceType="CHAPTER"
+                  sourceId={chapter.id}
+                  className="text-sm text-muted-foreground mt-2"
+                />
                 <div className="flex gap-2 mt-3">
                   <Button
                     size="sm"
