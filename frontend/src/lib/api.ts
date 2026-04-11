@@ -218,4 +218,13 @@ export function extractApiError(err: unknown, fallback: string): string {
   return fallback
 }
 
+export function isNotFoundApiError(err: unknown): boolean {
+  if (!(err && typeof err === 'object' && 'response' in err)) {
+    return false
+  }
+
+  const response = (err as { response?: { status?: number } }).response
+  return response?.status === 404
+}
+
 export default api

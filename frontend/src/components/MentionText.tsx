@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { mentionApi, type MentionSourceType } from '@/lib/api'
 import { renderMentionSegments } from '@/lib/mentionRenderer'
 
@@ -10,7 +11,10 @@ interface MentionTextProps {
 }
 
 export function MentionText({ text, sourceType, sourceId, className }: MentionTextProps) {
+  const containerRef = useRef<HTMLParagraphElement>(null)
   const [html, setHtml] = useState('')
+  const location = useLocation()
+  const navigate = useNavigate()
 
   useEffect(() => {
     const sourceText = text?.trim()
@@ -43,9 +47,44 @@ export function MentionText({ text, sourceType, sourceId, className }: MentionTe
     }
   }, [text, sourceType, sourceId])
 
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) {
+      return
+    }
+
+    const handleClick = (event: MouseEvent) => {
+      const target = event.target
+      if (!(target instanceof HTMLElement)) {
+        return
+      }
+
+      const link = target.closest('a[data-character-id]')
+      if (!(link instanceof HTMLAnchorElement)) {
+        return
+      }
+
+      const href = link.getAttribute('href')
+      if (!href?.startsWith('/characters/')) {
+        return
+      }
+
+      const nextUrl = new URL(href, window.location.origin)
+      const nextPath = `${nextUrl.pathname}${nextUrl.search}`
+
+      event.preventDefault()
+      navigate(nextPath, { replace: nextPath === `${location.pathname}${location.search}` })
+    }
+
+    container.addEventListener('click', handleClick)
+    return () => {
+      container.removeEventListener('click', handleClick)
+    }
+  }, [location.pathname, location.search, navigate])
+
   if (!text) {
     return null
   }
 
-  return <p className={className} dangerouslySetInnerHTML={{ __html: html }} />
+  return <p ref={containerRef} className={className} dangerouslySetInnerHTML={{ __html: html }} />
 }

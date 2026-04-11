@@ -5,23 +5,25 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/componen
 import { Separator } from '@/components/ui/separator'
 import { Pencil, Trash2, User } from 'lucide-react'
 import { MentionText } from '@/components/MentionText'
+import { buildCharacterDisplayName } from '@/lib/characters'
 
 interface Props {
   character: Character
   onEdit: (character: Character) => void
   onDelete: (character: Character) => void
+  onManageRelationships: (character: Character) => void
   onView: (character: Character) => void
 }
 
-function buildDisplayName(c: Character): string {
-  return [c.title, c.firstName, c.middleName, c.lastName].filter(Boolean).join(' ')
-}
+export function CharacterCard({ character, onEdit, onDelete, onManageRelationships, onView }: Props) {
+  const openDetail = () => {
+    onView(character)
+  }
 
-export function CharacterCard({ character, onEdit, onDelete, onView }: Props) {
   return (
     <Card
       className="flex flex-col hover:shadow-md transition-shadow cursor-pointer"
-      onClick={() => onView(character)}
+      onClick={openDetail}
     >
       <CardHeader className="pb-2">
         <div className="flex items-start justify-between gap-2">
@@ -31,7 +33,7 @@ export function CharacterCard({ character, onEdit, onDelete, onView }: Props) {
             </div>
             <div>
               <CardTitle className="text-base leading-tight">
-                {buildDisplayName(character)}
+                {buildCharacterDisplayName(character)}
               </CardTitle>
               {character.age !== undefined && (
                 <p className="text-xs text-muted-foreground">Age {character.age}</p>
@@ -77,6 +79,26 @@ export function CharacterCard({ character, onEdit, onDelete, onView }: Props) {
 
       <Separator />
       <CardFooter className="pt-2 pb-2 flex justify-end gap-1">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={(e) => {
+            e.stopPropagation()
+            openDetail()
+          }}
+        >
+          View
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={(e) => {
+            e.stopPropagation()
+            onManageRelationships(character)
+          }}
+        >
+          Relationships
+        </Button>
         <Button
           variant="ghost"
           size="sm"

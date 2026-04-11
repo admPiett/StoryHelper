@@ -35,6 +35,10 @@ vi.mock('@/components/CharacterEditDialog', () => ({
   CharacterEditDialog: ({ open }: { open: boolean }) => (open ? <div data-testid="character-edit-dialog">Open</div> : null),
 }))
 
+vi.mock('@/components/RelationshipManager', () => ({
+  RelationshipManager: () => <div data-testid="relationship-manager">Relationship Manager</div>,
+}))
+
 describe('BookPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -71,6 +75,26 @@ describe('BookPage', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('character-edit-dialog')).toBeInTheDocument()
+    })
+  })
+
+  it('opens relationship management from the book characters tab', async () => {
+    const user = userEvent.setup()
+
+    render(
+      <MemoryRouter initialEntries={['/book/11']}>
+        <Routes>
+          <Route path="/book/:bookId" element={<BookPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    await user.click(await screen.findByRole('button', { name: /book characters/i }))
+    const manageButton = await screen.findByRole('button', { name: /relationships/i })
+    await user.click(manageButton)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('relationship-manager')).toBeInTheDocument()
     })
   })
 })

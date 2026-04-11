@@ -9,6 +9,7 @@ import { Separator } from '@/components/ui/separator'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
@@ -26,6 +27,7 @@ import { ChapterForm } from '@/components/ChapterForm'
 import { CharacterEditDialog } from '@/components/CharacterEditDialog'
 import { CharacterForm } from '@/components/CharacterForm'
 import { MentionText } from '@/components/MentionText'
+import { RelationshipManager } from '@/components/RelationshipManager'
 import {
   Select,
   SelectContent,
@@ -35,6 +37,7 @@ import {
 } from '@/components/ui/select'
 import type { Book, Chapter, ChapterRequest, Character, CharacterRequest } from '@/lib/api'
 import { bookApi, chapterApi, characterApi, extractApiError } from '@/lib/api'
+import { buildCharacterDetailPath } from '@/lib/characterRoutes'
 
 export function BookPage() {
   const navigate = useNavigate()
@@ -52,6 +55,7 @@ export function BookPage() {
   const [showCreateCharacterForm, setShowCreateCharacterForm] = useState(false)
   const [selectedCharacterId, setSelectedCharacterId] = useState<number | undefined>()
   const [editingCharacter, setEditingCharacter] = useState<Character | undefined>()
+  const [managingRelationshipsCharacter, setManagingRelationshipsCharacter] = useState<Character | undefined>()
   const [editingChapter, setEditingChapter] = useState<Chapter | undefined>()
   const [deletingChapter, setDeletingChapter] = useState<Chapter | undefined>()
 
@@ -283,13 +287,29 @@ export function BookPage() {
               </Button>
             </div>
             {characters.map((c) => (
-              <Card key={c.id} className="p-4 flex items-center justify-between gap-3">
+              <Card
+                key={c.id}
+                className="p-4 flex items-center justify-between gap-3 cursor-pointer hover:shadow-md transition-shadow"
+                onClick={() => navigate(buildCharacterDetailPath(c.id))}
+              >
                 <p className="font-medium">{[c.title, c.firstName, c.middleName, c.lastName].filter(Boolean).join(' ')}</p>
                 <div className="flex gap-2">
-                  <Button size="sm" variant="outline" onClick={() => setEditingCharacter(c)}>
+                  <Button size="sm" variant="ghost" onClick={(event) => {
+                    event.stopPropagation()
+                    setManagingRelationshipsCharacter(c)
+                  }}>
+                    Relationships
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={(event) => {
+                    event.stopPropagation()
+                    setEditingCharacter(c)
+                  }}>
                     <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
                   </Button>
-                  <Button size="sm" variant="destructive" onClick={() => handleRemoveCharacterFromBook(c.id)}>
+                  <Button size="sm" variant="destructive" onClick={(event) => {
+                    event.stopPropagation()
+                    void handleRemoveCharacterFromBook(c.id)
+                  }}>
                     <Trash2 className="h-3.5 w-3.5 mr-1" /> Remove
                   </Button>
                 </div>
@@ -380,6 +400,37 @@ export function BookPage() {
           setSeriesCharacters((prev) => prev.map((c) => (c.id === updated.id ? updated : c)))
         }}
       />
+
+      <Dialog
+        open={!!managingRelationshipsCharacter}
+        onOpenChange={(open) => {
+          if (!open) setManagingRelationshipsCharacter(undefined)
+        }}
+      >
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              {managingRelationshipsCharacter
+                ? `Manage Relationships: ${[managingRelationshipsCharacter.title, managingRelationshipsCharacter.firstName, managingRelationshipsCharacter.middleName, managingRelationshipsCharacter.lastName].filter(Boolean).join(' ')}`
+                : 'Manage Relationships'}
+            </DialogTitle>
+            <DialogDescription>
+              Add or remove relationships for the selected book character.
+            </DialogDescription>
+          </DialogHeader>
+          {managingRelationshipsCharacter && (
+            <RelationshipManager
+              character={managingRelationshipsCharacter}
+              allCharacters={seriesCharacters}
+              onUpdated={(updated) => {
+                setCharacters((prev) => prev.map((c) => (c.id === updated.id ? updated : c)))
+                setSeriesCharacters((prev) => prev.map((c) => (c.id === updated.id ? updated : c)))
+                setManagingRelationshipsCharacter(updated)
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

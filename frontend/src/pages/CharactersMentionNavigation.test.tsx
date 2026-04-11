@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
 import { MentionText } from '@/components/MentionText'
 
 const mentionApiMock = vi.hoisted(() => ({
@@ -18,15 +19,19 @@ describe('mention navigation rendering', () => {
   it('renders character link pointing to characters route context', async () => {
     mentionApiMock.previewDescriptionRender.mockResolvedValue({
       data: [
-        { type: 'MENTION_LINK', text: '{{Aria Vale}}', characterId: 42, href: '/characters?characterId=42' },
+        { type: 'MENTION_LINK', text: '{{Aria Vale}}', characterId: 42, href: '/characters/42' },
       ],
     })
 
-    render(<MentionText text="{{Aria Vale}}" sourceType="SERIES" sourceId={1} />)
+    render(
+      <MemoryRouter>
+        <MentionText text="{{Aria Vale}}" sourceType="SERIES" sourceId={1} />
+      </MemoryRouter>,
+    )
 
     await waitFor(() => {
       const link = screen.getByRole('link')
-      expect(link).toHaveAttribute('href', '/characters?characterId=42')
+      expect(link).toHaveAttribute('href', '/characters/42')
     })
   })
 })

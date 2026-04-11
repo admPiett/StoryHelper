@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CharactersPage } from '@/pages/CharactersPage'
 
@@ -14,6 +14,8 @@ vi.mock('sonner', () => ({
 const apiMock = vi.hoisted(() => ({
   characterApi: {
     getAll: vi.fn(),
+    getById: vi.fn(),
+    getCharacterReferences: vi.fn(),
     create: vi.fn(),
     delete: vi.fn(),
   },
@@ -25,6 +27,7 @@ const apiMock = vi.hoisted(() => ({
 vi.mock('@/lib/api', () => ({
   ...apiMock,
   extractApiError: () => 'error',
+  isNotFoundApiError: () => false,
 }))
 
 vi.mock('@/components/CharacterEditDialog', () => ({
@@ -32,7 +35,7 @@ vi.mock('@/components/CharacterEditDialog', () => ({
 }))
 
 vi.mock('@/components/RelationshipManager', () => ({
-  RelationshipManager: () => null,
+  RelationshipManager: () => <div data-testid="relationship-manager">Relationship Manager</div>,
 }))
 
 describe('CharactersPage', () => {
@@ -48,14 +51,20 @@ describe('CharactersPage', () => {
         { seriesId: 1, title: 'Series 1', bookCount: 1, nextStep: 'BOOK_DIRECT' },
       ],
     })
+    apiMock.characterApi.getById.mockResolvedValue({
+      data: { id: 1, seriesId: 1, firstName: 'Aria', lastName: 'Vale', biography: '', relationships: [] },
+    })
+    apiMock.characterApi.getCharacterReferences.mockResolvedValue({ data: [] })
   })
 
   it('opens character edit from the standalone characters page', async () => {
     const user = userEvent.setup()
 
     render(
-      <MemoryRouter>
-        <CharactersPage />
+      <MemoryRouter initialEntries={['/characters']}>
+        <Routes>
+          <Route path="/characters" element={<CharactersPage />} />
+        </Routes>
       </MemoryRouter>,
     )
 
@@ -65,5 +74,55 @@ describe('CharactersPage', () => {
     await waitFor(() => {
       expect(screen.getByTestId('character-edit-dialog')).toBeInTheDocument()
     })
+  })
+
+  it('loads the read-only detail view from a direct character route', async () => {
+    render(
+      <MemoryRouter initialEntries={['/characters/1']}>
+        <Routes>
+          <Route path="/characters/:characterId" element={<CharactersPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => {
+      expect(apiMock.characterApi.getById).toHaveBeenCalledWith(1)
+    })
+
+    expect(await screen.findByRole('heading', { name: 'Aria Vale' })).toBeInTheDocument()
+  })
+
+  it('opens relationship management from the detail view', async () => {
+    const user = userEvent.setup()
+
+    render(
+      <MemoryRouter initialEntries={['/characters/1']}>
+        <Routes>
+          <Route path="/characters/:characterId" element={<CharactersPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const manageButton = await screen.findByRole('button', { name: /manage relationships/i })
+    await user.click(manageButton)
+
+    expect(await screen.findByTestId('relationship-manager')).toBeInTheDocument()
+  })
+
+  it('opens relationship management from a character card', async () => {
+    const user = userEvent.setup()
+
+    render(
+      <MemoryRouter initialEntries={['/characters']}>
+        <Routes>
+          <Route path="/characters" element={<CharactersPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const manageButton = await screen.findByRole('button', { name: /relationships/i })
+    await user.click(manageButton)
+
+    expect(await screen.findByTestId('relationship-manager')).toBeInTheDocument()
   })
 })
