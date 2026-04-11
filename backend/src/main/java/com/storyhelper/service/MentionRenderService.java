@@ -63,7 +63,7 @@ public class MentionRenderService {
                         .type("MENTION_LINK")
                         .text(tokenText)
                         .characterId(characterId)
-                        .href("/characters?characterId=" + characterId)
+                    .href("/characters/" + characterId)
                         .build());
             } else {
                 segments.add(RenderedMentionSegmentResponse.builder()

@@ -1,0 +1,106 @@
+openapi: 3.0.3
+info:
+  title: StoryHelper Character Read-Only View Contract
+  version: 0.1.0
+paths:
+  /api/characters/{characterId}:
+    get:
+      summary: Fetch a single character for read-only detail display
+      parameters:
+        - in: path
+          name: characterId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Character detail payload
+          content:
+            application/json:
+              examples:
+                characterDetail:
+                  value:
+                    id: 42
+                    seriesId: 1
+                    title: Captain
+                    firstName: Aria
+                    middleName: null
+                    lastName: Vale
+                    age: 34
+                    biography: "Mentored by {{Elian Thorn}}."
+                    height: "5'10\""
+                    weight: "145 lbs"
+                    gender: Female
+                    eyeColor: Green
+                    hairColor: Black
+                    relationships: []
+        '404':
+          description: Character not found
+
+  /api/characters/{characterId}/references:
+    get:
+      summary: Fetch read-only reverse references for a character detail page
+      parameters:
+        - in: path
+          name: characterId
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Mention source list for the viewed character
+          content:
+            application/json:
+              examples:
+                references:
+                  value:
+                    - sourceType: CHAPTER
+                      sourceId: 12
+                      sourceTitle: Chapter 12 - Siege Line
+                      excerpt: Elian Thorn
+
+  /api/descriptions/preview-render:
+    post:
+      summary: Render description text into safe display segments for read-only character detail surfaces
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sourceType, sourceId, description]
+              properties:
+                sourceType:
+                  type: string
+                  enum: [SERIES, BOOK, CHAPTER, CHARACTER]
+                sourceId:
+                  type: integer
+                  format: int64
+                description:
+                  type: string
+            examples:
+              characterBiography:
+                value:
+                  sourceType: CHARACTER
+                  sourceId: 42
+                  description: "Mentored by {{Elian Thorn}} and {{Unknown Figure}}."
+      responses:
+        '200':
+          description: Rendered display segments
+          content:
+            application/json:
+              examples:
+                renderedSegments:
+                  value:
+                    - type: TEXT
+                      text: "Mentored by "
+                    - type: MENTION_LINK
+                      text: "{{Elian Thorn}}"
+                      characterId: 7
+                      href: "/characters/7"
+                    - type: TEXT
+                      text: " and "
+                    - type: MENTION_MISSING
+                      text: "{{Unknown Figure}}"

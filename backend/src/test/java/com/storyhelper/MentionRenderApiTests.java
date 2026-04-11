@@ -35,6 +35,9 @@ class MentionRenderApiTests {
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$[1].type").isEqualTo("MENTION_LINK")
+                .jsonPath("$[1].href").value(value -> org.assertj.core.api.Assertions
+                        .assertThat((String) value)
+                        .matches("/characters/\\d+"))
                 .jsonPath("$[3].type").isEqualTo("MENTION_MISSING");
     }
 
