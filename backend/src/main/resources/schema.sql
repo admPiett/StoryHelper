@@ -95,3 +95,50 @@ CREATE TABLE IF NOT EXISTS character_mentions (
     CONSTRAINT uk_mention_occurrence
         UNIQUE (source_type, source_id, target_character_id, start_offset, end_offset)
 );
+
+CREATE TABLE IF NOT EXISTS locations (
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name        VARCHAR(255) NOT NULL,
+    description CLOB,
+    type        VARCHAR(50) NOT NULL,
+    is_deleted  BOOLEAN NOT NULL DEFAULT FALSE,
+    deleted_at  TIMESTAMP,
+    created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT ck_location_name_not_blank CHECK (TRIM(name) <> ''),
+    CONSTRAINT ck_location_type CHECK (type IN ('Inn', 'House', 'Building', 'Farm', 'Town', 'City', 'Region', 'Country', 'Island', 'Mountain', 'Landmass'))
+);
+
+CREATE TABLE IF NOT EXISTS location_containment (
+    id                  BIGINT AUTO_INCREMENT PRIMARY KEY,
+    parent_location_id  BIGINT NOT NULL,
+    child_location_id   BIGINT NOT NULL,
+    created_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_location_containment_parent FOREIGN KEY (parent_location_id) REFERENCES locations(id) ON DELETE CASCADE,
+    CONSTRAINT fk_location_containment_child FOREIGN KEY (child_location_id) REFERENCES locations(id) ON DELETE CASCADE,
+    CONSTRAINT uk_location_containment UNIQUE (parent_location_id, child_location_id),
+    CONSTRAINT ck_location_containment_not_self CHECK (parent_location_id <> child_location_id)
+);
+
+CREATE TABLE IF NOT EXISTS location_series (
+    id           BIGINT AUTO_INCREMENT PRIMARY KEY,
+    location_id  BIGINT NOT NULL,
+    series_id    BIGINT NOT NULL,
+    created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_location_series_location FOREIGN KEY (location_id) REFERENCES locations(id) ON DELETE CASCADE,
+    CONSTRAINT fk_location_series_series FOREIGN KEY (series_id) REFERENCES series(id) ON DELETE CASCADE,
+    CONSTRAINT uk_location_series UNIQUE (location_id, series_id)
+);
+
+CREATE TABLE IF NOT EXISTS location_books (
+    id           BIGINT AUTO_INCREMENT PRIMARY KEY,
+    location_id  BIGINT NOT NULL,
+    book_id      BIGINT NOT NULL,
+    created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_location_books_location FOREIGN KEY (location_id) REFERENCES locations(id) ON DELETE CASCADE,
+    CONSTRAINT fk_location_books_book FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE,
+    CONSTRAINT uk_location_books UNIQUE (location_id, book_id)
+);

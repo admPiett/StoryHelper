@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import { MapPinned } from 'lucide-react'
 import type { SeriesNavigationInfo } from '@/lib/api'
 import { seriesApi } from '@/lib/api'
 import { BookSelectionPage } from '@/pages/BookSelectionPage'
 import { MentionText } from '@/components/MentionText'
 import { Card } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Link } from 'react-router-dom'
 
 export function SeriesRoutePage() {
   const { seriesId } = useParams<{ seriesId: string }>()
@@ -52,13 +55,22 @@ export function SeriesRoutePage() {
     <>
       <div className="max-w-6xl mx-auto px-4 pt-4">
         <Card className="p-4 space-y-2">
-          <h2 className="font-semibold">{seriesInfo.title}</h2>
-          <MentionText
-            text={seriesInfo.description}
-            sourceType="SERIES"
-            sourceId={seriesInfo.seriesId}
-            className="text-sm text-muted-foreground"
-          />
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-2">
+              <h2 className="font-semibold">{seriesInfo.title}</h2>
+              <MentionText
+                text={seriesInfo.description}
+                sourceType="SERIES"
+                sourceId={seriesInfo.seriesId}
+                className="text-sm text-muted-foreground"
+              />
+            </div>
+            <Button asChild variant="outline">
+              <Link to={`/locations?seriesId=${seriesInfo.seriesId}`}>
+                <MapPinned className="h-4 w-4 mr-1" /> Locations
+              </Link>
+            </Button>
+          </div>
         </Card>
       </div>
       <BookSelectionPage />

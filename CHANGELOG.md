@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-04-15 - Add Location Entity (Feature 005)
+
+### Added
+- Location backend model, DTO, repository, service, and controller layers.
+- Location CRUD APIs and frontend location management UI (`/locations`).
+- Containment APIs for add/remove/list and cycle preflight validation.
+- Containment manager UI with inline validation and direct parent/child management.
+- Series/book association APIs and location detail association controls.
+- Scoped location navigation from global, series, and book contexts.
+
+### Changed
+- Database schema (Postgres + H2) now includes:
+  - `locations`
+  - `location_containment`
+  - `location_series`
+  - `location_books`
+- Location delete flow now removes containment and association links before deletion.
+
+### Validation
+- Backend: `mvn test` PASS (30 tests, 0 failures).
+- Frontend: `npm run build` PASS, `npm run test` PASS (9 files, 13 tests).
+
 ## 2026-04-06 - Author Name Linking (Feature 003)
 
 ### Added

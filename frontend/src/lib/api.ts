@@ -86,6 +86,78 @@ export interface BookRequest {
   orderNumber: number
 }
 
+export type LocationType = 'Inn' | 'House' | 'Building' | 'Farm' | 'Town' | 'City' | 'Region' | 'Country' | 'Island' | 'Mountain' | 'Landmass'
+
+export interface LocationSummary {
+  id: number
+  name: string
+  description?: string
+  type: LocationType
+}
+
+export interface Location extends LocationSummary {
+  seriesIds: number[]
+  bookIds: number[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface LocationAssociationItem {
+  id: number
+  title: string
+}
+
+export interface LocationDetail extends LocationSummary {
+  containedLocations: LocationSummary[]
+  parentLocations: LocationSummary[]
+  associatedSeries: LocationAssociationItem[]
+  associatedBooks: LocationAssociationItem[]
+  isDeleted: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface LocationRequest {
+  name: string
+  description?: string
+  type: LocationType
+  seriesIds?: number[]
+  bookIds?: number[]
+}
+
+export interface PaginatedResponse<T> {
+  content: T[]
+  pageNumber: number
+  pageSize: number
+  totalElements: number
+  totalPages: number
+  hasNext: boolean
+  hasPrevious: boolean
+}
+
+export interface LocationListParams {
+  page?: number
+  size?: number
+  seriesId?: number
+  bookId?: number
+  type?: LocationType
+  search?: string
+}
+
+export interface LocationContainment {
+  id: number
+  parentLocationId: number
+  childLocationId: number
+  parentLocation: LocationSummary
+  childLocation: LocationSummary
+  createdAt: string
+}
+
+export interface LocationCycleCheck {
+  wouldCreateCycle: boolean
+  reason?: string
+}
+
 export interface Chapter {
   id: number
   bookId: number
@@ -187,6 +259,31 @@ export const chapterApi = {
   create: (data: ChapterRequest) => api.post<Chapter>('/chapters', data),
   update: (id: number, data: ChapterRequest) => api.put<Chapter>(`/chapters/${id}`, data),
   delete: (id: number) => api.delete(`/chapters/${id}`),
+}
+
+export const locationApi = {
+  getAll: (params?: LocationListParams) =>
+    api.get<PaginatedResponse<Location>>('/locations', { params }),
+  getById: (id: number) => api.get<LocationDetail>(`/locations/${id}`),
+  create: (data: LocationRequest) => api.post<LocationDetail>('/locations', data),
+  update: (id: number, data: LocationRequest) => api.put<LocationDetail>(`/locations/${id}`, data),
+  delete: (id: number) => api.delete(`/locations/${id}`),
+  getContained: (id: number, page = 0, size = 50) =>
+    api.get<PaginatedResponse<LocationSummary>>(`/locations/${id}/contained`, { params: { page, size } }),
+  addContained: (parentId: number, childId: number) =>
+    api.post<LocationContainment>(`/locations/${parentId}/contained/${childId}`),
+  removeContained: (parentId: number, childId: number) =>
+    api.delete(`/locations/${parentId}/contained/${childId}`),
+  wouldCreateCycle: (parentId: number, childId: number) =>
+    api.get<LocationCycleCheck>(`/locations/${parentId}/would-create-cycle`, { params: { childId } }),
+  addSeriesAssociation: (locationId: number, seriesId: number) =>
+    api.post(`/locations/${locationId}/series/${seriesId}`),
+  removeSeriesAssociation: (locationId: number, seriesId: number) =>
+    api.delete(`/locations/${locationId}/series/${seriesId}`),
+  addBookAssociation: (locationId: number, bookId: number) =>
+    api.post(`/locations/${locationId}/books/${bookId}`),
+  removeBookAssociation: (locationId: number, bookId: number) =>
+    api.delete(`/locations/${locationId}/books/${bookId}`),
 }
 
 export const mentionApi = {

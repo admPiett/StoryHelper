@@ -97,6 +97,19 @@ The UI will be available at `http://localhost:5173`.
 | GET    | `/api/mentions/suggestions?q={text}`       | Mention type-ahead suggestions |
 | POST   | `/api/descriptions/mentions/resolve`       | Resolve mention tokens to character IDs |
 | POST   | `/api/descriptions/preview-render`         | Preview rendered mention segments |
+| GET    | `/api/locations`                           | List locations (supports `seriesId`, `bookId`, `type`, `search`) |
+| GET    | `/api/locations/{id}`                      | Get location detail with containment + associations |
+| POST   | `/api/locations`                           | Create location |
+| PUT    | `/api/locations/{id}`                      | Update location |
+| DELETE | `/api/locations/{id}`                      | Delete location (removes containment/association links) |
+| GET    | `/api/locations/{id}/contained`            | List direct contained locations |
+| POST   | `/api/locations/{id}/contained/{childId}`  | Add containment link |
+| DELETE | `/api/locations/{id}/contained/{childId}`  | Remove containment link |
+| GET    | `/api/locations/{id}/would-create-cycle`   | Validate whether a containment link would create a cycle |
+| POST   | `/api/locations/{id}/series/{seriesId}`    | Associate location to series |
+| DELETE | `/api/locations/{id}/series/{seriesId}`    | Remove location from series |
+| POST   | `/api/locations/{id}/books/{bookId}`       | Associate location to book |
+| DELETE | `/api/locations/{id}/books/{bookId}`       | Remove location from book |
 
 ---
 
@@ -156,6 +169,26 @@ Edit rules:
 ## Relationships
 
 Relationships are directional. To model "Aragorn married to Arwen" and "Arwen married to Aragorn", add two separate relationship entries — one from each character's perspective.
+
+---
+
+## Locations
+
+Locations are available from:
+
+- Global landing page (`/`) via the **Locations** button
+- Series route (`/series/{seriesId}`) via **Locations**
+- Book route (`/book/{bookId}`) via **Locations**
+
+Capabilities:
+
+- Create, edit, and delete locations with one of these types:
+	- `Inn`, `House`, `Building`, `Farm`, `Town`, `City`, `Region`, `Country`, `Island`, `Mountain`, `Landmass`
+- Manage containment relationships ("inside")
+	- Self-links are blocked
+	- Cycle-forming links are blocked with preflight feedback
+- Associate locations to series and books from the detail pane
+- Use scoped location lists in series/book contexts while keeping orphaned locations visible from the global view
 
 ---
 

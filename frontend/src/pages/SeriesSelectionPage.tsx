@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import { BookOpen, FolderOpen, Plus } from 'lucide-react'
+import { BookOpen, FolderOpen, MapPinned, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -70,9 +70,14 @@ export function SeriesSelectionPage() {
             <h1 className="text-xl font-bold tracking-tight">Story Helper</h1>
             <span className="text-muted-foreground text-sm hidden sm:inline">· Select Series</span>
           </div>
-          <Button onClick={() => setShowSeriesForm(true)}>
-            <Plus className="h-4 w-4 mr-1" /> Create Series
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={() => navigate('/locations')}>
+              <MapPinned className="h-4 w-4 mr-1" /> Locations
+            </Button>
+            <Button onClick={() => setShowSeriesForm(true)}>
+              <Plus className="h-4 w-4 mr-1" /> Create Series
+            </Button>
+          </div>
         </div>
       </header>
 

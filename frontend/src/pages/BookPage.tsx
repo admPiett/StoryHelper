@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { ArrowLeft, BookOpen, ListTree, Pencil, Plus, Trash2, Users } from 'lucide-react'
+import { ArrowLeft, BookOpen, ListTree, MapPinned, Pencil, Plus, Trash2, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -194,9 +194,14 @@ export function BookPage() {
             <h1 className="text-lg font-semibold">{book?.title ?? 'Book'}</h1>
             {book && <Badge variant="secondary">#{book.orderNumber}</Badge>}
           </div>
-          <Button variant="outline" onClick={() => navigate(`/series/${book?.seriesId ?? ''}`)} disabled={!book}>
-            <ArrowLeft className="h-4 w-4 mr-1" /> Back to Series
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={() => navigate(book ? `/locations?bookId=${book.id}` : '/locations')} disabled={!book}>
+              <MapPinned className="h-4 w-4 mr-1" /> Locations
+            </Button>
+            <Button variant="outline" onClick={() => navigate(`/series/${book?.seriesId ?? ''}`)} disabled={!book}>
+              <ArrowLeft className="h-4 w-4 mr-1" /> Back to Series
+            </Button>
+          </div>
         </div>
       </header>
 
