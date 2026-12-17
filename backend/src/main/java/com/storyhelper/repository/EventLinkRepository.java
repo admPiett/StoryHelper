@@ -42,18 +42,39 @@ public class EventLinkRepository {
                         map.computeIfAbsent(entry.getKey(), key -> new ArrayList<>()).add(entry.getValue()));
     }
 
-    /** Replace the event's links of one kind with the given ids. */
+    /**
+     * Replace the event's links of one kind with the given ids. Links that stay are left untouched,
+     * so details stored on them (a chapter link's role and notes) survive an edit of the event.
+     */
     public Mono<Void> replace(EventLink link, Long eventId, List<Long> targetIds) {
-        Mono<Void> delete = databaseClient
-                .sql("DELETE FROM " + link.table() + " WHERE event_id = :eventId")
+        return findTargetIds(link, eventId).collectList().flatMap(existing -> {
+            List<Long> removed = existing.stream().filter(id -> !targetIds.contains(id)).toList();
+            List<Long> added = targetIds.stream().filter(id -> !existing.contains(id)).toList();
+            Mono<Void> delete = removed.isEmpty() ? Mono.empty() : databaseClient
+                    .sql("DELETE FROM " + link.table() + " WHERE event_id = :eventId AND " + link.column() + " IN (:ids)")
+                    .bind("eventId", eventId)
+                    .bind("ids", removed)
+                    .then();
+            return delete.thenMany(Flux.fromIterable(added).concatMap(targetId -> insert(link, eventId, targetId))).then();
+        });
+    }
+
+    /** Add one link unless it's already there. */
+    public Mono<Void> addIfMissing(EventLink link, Long eventId, Long targetId) {
+        return databaseClient
+                .sql("SELECT COUNT(*) AS n FROM " + link.table() + " WHERE event_id = :eventId AND " + link.column() + " = :targetId")
                 .bind("eventId", eventId)
-                .then();
-        return delete.thenMany(Flux.fromIterable(targetIds)
-                        .concatMap(targetId -> databaseClient
-                                .sql("INSERT INTO " + link.table() + " (event_id, " + link.column() + ") VALUES (:eventId, :targetId)")
-                                .bind("eventId", eventId)
-                                .bind("targetId", targetId)
-                                .then()))
+                .bind("targetId", targetId)
+                .map(row -> row.get("n", Long.class))
+                .one()
+                .flatMap(count -> count > 0 ? Mono.<Void>empty() : insert(link, eventId, targetId));
+    }
+
+    private Mono<Void> insert(EventLink link, Long eventId, Long targetId) {
+        return databaseClient
+                .sql("INSERT INTO " + link.table() + " (event_id, " + link.column() + ") VALUES (:eventId, :targetId)")
+                .bind("eventId", eventId)
+                .bind("targetId", targetId)
                 .then();
     }
 

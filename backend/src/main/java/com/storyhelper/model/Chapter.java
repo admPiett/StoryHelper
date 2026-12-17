@@ -26,6 +26,10 @@ public class Chapter {
     @Column("description")
     private String description;
 
+    /** What the chapter is for in the story: free text shown on its overview. */
+    @Column("purpose")
+    private String purpose;
+
     @Column("order_number")
     private Integer orderNumber;
 

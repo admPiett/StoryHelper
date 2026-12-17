@@ -73,13 +73,30 @@ The UI will be available at `http://localhost:5173`.
 | GET    | `/api/books?seriesId={id}`                 | List books in a series (ordered) |
 | GET    | `/api/books/{id}`                          | Get book by ID |
 | POST   | `/api/books`                               | Create book (auto-creates stand-alone series when `seriesId` omitted) |
-| PUT    | `/api/books/{id}`                          | Update book |
-| DELETE | `/api/books/{id}`                          | Delete book |
+| PUT    | `/api/books/{id}`                          | Update book (title, description, `purpose`, position) |
+| DELETE | `/api/books/{id}`                          | Delete book, with its chapters, outlines, text and versions |
+| GET    | `/api/books/{id}/page`                     | Book page data: book, series, previous/next book, chapters (description, word counts, POV), linked characters/events/locations with their role and notes, and an outline summary |
+| PUT    | `/api/books/{id}/characters/{characterId}` | Link or update a character (same body and roles as for chapters). The character must be in the book's series |
+| PUT    | `/api/books/{id}/events/{eventId}`         | Link or update an event (same body and roles as for chapters). Also links the event to the book's series |
+| PUT    | `/api/books/{id}/locations/{locationId}`   | Link or update a location (same body and roles as for chapters). Its name must be free in the book; also links it to the book's series |
+| DELETE | `/api/books/{id}/{characters\|events\|locations}/{targetId}` | Unlink from the book. Refused (409) for a character's last book, or an event still linked to one of the book's chapters |
+| *      | `/api/books/{id}/documents/outline/...`    | The book's outline: the same draft and version endpoints as a chapter's (below). Books have no text document |
 | GET    | `/api/chapters?bookId={id}`                | List chapters in a book (ordered) |
 | GET    | `/api/chapters/{id}`                       | Get chapter by ID |
 | POST   | `/api/chapters`                            | Create chapter |
-| PUT    | `/api/chapters/{id}`                       | Update chapter |
-| DELETE | `/api/chapters/{id}`                       | Delete chapter |
+| PUT    | `/api/chapters/{id}`                       | Update chapter (title, description, `purpose`, position) |
+| DELETE | `/api/chapters/{id}`                       | Delete chapter, with its outline, text and versions |
+| GET    | `/api/chapters/{id}/page`                  | Chapter page data: chapter, book, series, previous/next chapter, linked characters/events/locations with their role and notes, and outline/text summaries |
+| PUT    | `/api/chapters/{id}/characters/{characterId}` | Link or update a character: `{ "role": "POV", "notes": "…" }` (roles `POV`, `MAJOR`, `MINOR`, `MENTIONED`) |
+| PUT    | `/api/chapters/{id}/events/{eventId}`      | Link or update an event: `{ "role": "FLASHBACK", "important": true, "notes": "…" }` (roles `OCCURS`, `FLASHBACK`, `REFERENCED`, `FORESHADOWED`). Also links the event to the chapter's book and series |
+| PUT    | `/api/chapters/{id}/locations/{locationId}` | Link or update a location: `{ "role": "MAIN_SETTING", "important": true }` (roles `MAIN_SETTING`, `SETTING`, `MENTIONED`) |
+| DELETE | `/api/chapters/{id}/{characters\|events\|locations}/{targetId}` | Unlink from the chapter |
+| GET    | `/api/chapters/{id}/documents/{outline\|text}` | Working draft of the outline (JSON `[{id, text, depth}]`) or text (HTML) |
+| PUT    | `/api/chapters/{id}/documents/{outline\|text}` | Save the working draft: `{ "content": "…" }`. Never creates a version |
+| GET    | `/api/chapters/{id}/documents/{outline\|text}/versions` | Saved versions, newest first (without content) |
+| POST   | `/api/chapters/{id}/documents/{outline\|text}/versions` | Save the content as the draft and as a new version: `{ "content": "…", "label": "First draft" }` |
+| GET    | `/api/chapters/{id}/documents/{outline\|text}/versions/{versionId}` | One version, with its content |
+| POST   | `/api/chapters/{id}/documents/{outline\|text}/versions/{versionId}/restore` | Replace the draft with that version |
 | GET    | `/api/characters`                          | List all (optional `?search=`) |
 | GET    | `/api/characters/{id}`                     | Get by ID                      |
 | GET    | `/api/characters/{id}/references`          | List mention sources referencing this character |
@@ -144,9 +161,10 @@ Navigation behavior:
 1. Open `/` and pick a series.
 2. If the series has one book, the app routes directly to `/book/{id}`.
 3. If the series has multiple books, choose a book from `/series/{seriesId}`.
-4. Manage chapters in the selected book.
-5. Assign/remove characters at series scope and book scope.
-6. Edit characters directly from series tab, book tab, and standalone characters page.
+4. The book opens at `/book/{id}`: **Overview** (description, purpose, main characters, key events and locations, progress), **Details** (characters, events and locations with their role in the book), **Outline** (versioned, like a chapter's) and **Chapters** (every chapter with its description, which you can edit in place; add, reorder and delete chapters here).
+5. Open a chapter to work on it at `/chapter/{id}`: **Overview** (description, purpose, POV, key events and locations), **Details** (characters, events and locations with their role in the chapter), **Outline** (nested beats) and **Write** (the text). The outline and text save as you go; use **Save as new version** to keep a copy you can compare with or restore later.
+6. Assign/remove characters at series scope, and link them to books and chapters on their Details pages.
+7. Edit characters and their relationships on the characters page.
 
 ---
 

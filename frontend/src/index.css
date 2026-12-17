@@ -81,3 +81,65 @@
     color: hsl(var(--foreground));
   }
 }
+
+/* Chapter text: a readable manuscript column. Used by the editor and by read-only version views. */
+@layer components {
+  .chapter-prose {
+    font-family: Georgia, 'Iowan Old Style', 'Palatino Linotype', serif;
+    font-size: 1.0625rem;
+    line-height: 1.75;
+    max-width: 44rem;
+    margin-inline: auto;
+  }
+  .chapter-prose p {
+    margin-block: 0 0.9em;
+  }
+  .chapter-prose h2 {
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 1.3;
+    margin-block: 1.4em 0.6em;
+  }
+  .chapter-prose h3 {
+    font-size: 1.2rem;
+    font-weight: 600;
+    margin-block: 1.2em 0.5em;
+  }
+  .chapter-prose blockquote {
+    border-left: 3px solid hsl(var(--border));
+    padding-left: 1em;
+    color: hsl(var(--muted-foreground));
+    font-style: italic;
+    margin-block: 0 0.9em;
+  }
+  .chapter-prose ul {
+    list-style: disc;
+    padding-left: 1.5em;
+    margin-block: 0 0.9em;
+  }
+  .chapter-prose ol {
+    list-style: decimal;
+    padding-left: 1.5em;
+    margin-block: 0 0.9em;
+  }
+  .chapter-prose li p {
+    margin: 0;
+  }
+  /* Scene break: a centred "* * *" instead of a rule. */
+  .chapter-prose hr {
+    border: none;
+    margin-block: 1.5em;
+    text-align: center;
+  }
+  .chapter-prose hr::after {
+    content: '*   *   *';
+    white-space: pre;
+    color: hsl(var(--muted-foreground));
+  }
+  .chapter-prose hr.ProseMirror-selectednode::after {
+    color: hsl(var(--primary));
+  }
+  .chapter-prose > *:first-child {
+    margin-top: 0;
+  }
+}

@@ -46,7 +46,7 @@ const itemBase =
 function useActiveSeriesId(): number | undefined {
   const { pathname } = useLocation()
   const seriesMatch = matchPath('/series/:seriesId', pathname)
-  const bookMatch = matchPath('/book/:bookId', pathname)
+  const bookMatch = matchPath('/book/:bookId/*', pathname)
   const routeSeriesId = seriesMatch ? Number(seriesMatch.params.seriesId) : undefined
   const routeBookId = bookMatch ? Number(bookMatch.params.bookId) : undefined
   const [bookSeries, setBookSeries] = useState<{ bookId: number; seriesId: number }>()

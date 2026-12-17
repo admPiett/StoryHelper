@@ -56,6 +56,7 @@ public class CharacterChapterService {
                 CharacterChapter characterChapter = new CharacterChapter();
                 characterChapter.setCharacterId(characterId);
                 characterChapter.setChapterId(chapterId);
+                characterChapter.setRole(ChapterLinkRoles.DEFAULT_CHARACTER_ROLE);
                 characterChapter.setCreatedAt(LocalDateTime.now());
                 return characterChapterRepository.save(characterChapter);
             });

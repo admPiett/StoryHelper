@@ -23,6 +23,13 @@ public class CharacterChapter {
     @Column("chapter_id")
     private Long chapterId;
 
+    /** POV, MAJOR, MINOR or MENTIONED (see ChapterLinkRoles). */
+    @Column("role")
+    private String role;
+
+    @Column("notes")
+    private String notes;
+
     @Column("created_at")
     private LocalDateTime createdAt;
 }

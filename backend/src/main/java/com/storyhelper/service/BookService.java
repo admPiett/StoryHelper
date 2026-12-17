@@ -93,7 +93,7 @@ public class BookService {
     @Transactional
     public Mono<Book> updateBook(Long bookId, String title, String description) {
         return findBookOrNotFound(bookId)
-                .flatMap(book -> updateBook(book, title, description, book.getOrderNumber()));
+                .flatMap(book -> updateBook(book, title, description, book.getPurpose(), book.getOrderNumber()));
     }
 
     /**
@@ -103,10 +103,20 @@ public class BookService {
     @Transactional
     public Mono<Book> updateBook(Long bookId, String title, String description, Integer orderNumber) {
         return findBookOrNotFound(bookId)
-                .flatMap(existing -> updateBook(existing, title, description, orderNumber));
+                .flatMap(existing -> updateBook(existing, title, description, existing.getPurpose(), orderNumber));
     }
 
-    private Mono<Book> updateBook(Book existing, String title, String description, Integer orderNumber) {
+    /**
+     * Update a book including its purpose. A null purpose keeps the current one; a blank one clears it.
+     */
+    @Transactional
+    public Mono<Book> updateBook(Long bookId, String title, String description, String purpose, Integer orderNumber) {
+        return findBookOrNotFound(bookId)
+                .flatMap(existing -> updateBook(existing, title, description,
+                        purpose == null ? existing.getPurpose() : (purpose.isBlank() ? null : purpose.trim()), orderNumber));
+    }
+
+    private Mono<Book> updateBook(Book existing, String title, String description, String purpose, Integer orderNumber) {
         Long seriesId = existing.getSeriesId();
         int from = existing.getOrderNumber();
 
@@ -121,6 +131,7 @@ public class BookService {
                 .then(Mono.defer(() -> {
                     existing.setTitle(title);
                     existing.setDescription(description);
+                    existing.setPurpose(purpose);
                     existing.setOrderNumber(orderNumber);
                     existing.setUpdatedAt(LocalDateTime.now());
                     return bookRepository.save(existing);

@@ -21,6 +21,9 @@ public class BookRequest {
 
     private String description;
 
+    /** Optional. Null on update keeps the current purpose; blank clears it. */
+    private String purpose;
+
     @NotNull(message = "Book order number is required")
     @Min(value = 1, message = "Book order number must be positive")
     private Integer orderNumber;

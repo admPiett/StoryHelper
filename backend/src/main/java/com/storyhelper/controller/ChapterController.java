@@ -55,6 +55,7 @@ public class ChapterController {
                 id,
                 request.getTitle(),
                 request.getDescription(),
+                request.getPurpose(),
                 request.getOrderNumber()
         );
     }

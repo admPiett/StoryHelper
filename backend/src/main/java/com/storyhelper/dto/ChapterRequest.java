@@ -22,6 +22,9 @@ public class ChapterRequest {
 
     private String description;
 
+    /** Optional. Null on update keeps the current purpose; blank clears it. */
+    private String purpose;
+
     @NotNull(message = "Chapter order number is required")
     @Min(value = 1, message = "Chapter order number must be positive")
     private Integer orderNumber;

@@ -266,3 +266,100 @@ CREATE INDEX IF NOT EXISTS idx_event_books_target ON event_books(book_id);
 CREATE INDEX IF NOT EXISTS idx_event_chapters_target ON event_chapters(chapter_id);
 CREATE INDEX IF NOT EXISTS idx_event_characters_target ON event_characters(character_id);
 CREATE INDEX IF NOT EXISTS idx_event_locations_target ON event_locations(location_id);
+
+-- Feature 007: chapter pages ------------------------------------------------
+-- Columns added with IF NOT EXISTS so existing databases pick them up.
+
+ALTER TABLE chapters ADD COLUMN IF NOT EXISTS purpose TEXT;
+
+-- Roles: POV, MAJOR, MINOR, MENTIONED.
+ALTER TABLE character_chapters ADD COLUMN IF NOT EXISTS role VARCHAR(20) DEFAULT 'MINOR' NOT NULL;
+ALTER TABLE character_chapters ADD COLUMN IF NOT EXISTS notes TEXT;
+
+-- Roles: OCCURS, REFERENCED, FLASHBACK, FORESHADOWED.
+ALTER TABLE event_chapters ADD COLUMN IF NOT EXISTS role VARCHAR(20) DEFAULT 'OCCURS' NOT NULL;
+ALTER TABLE event_chapters ADD COLUMN IF NOT EXISTS important BOOLEAN DEFAULT FALSE NOT NULL;
+ALTER TABLE event_chapters ADD COLUMN IF NOT EXISTS notes TEXT;
+
+-- Roles: MAIN_SETTING, SETTING, MENTIONED.
+CREATE TABLE IF NOT EXISTS location_chapters (
+    location_id BIGINT NOT NULL,
+    chapter_id  BIGINT NOT NULL,
+    role        VARCHAR(20) NOT NULL DEFAULT 'SETTING',
+    important   BOOLEAN NOT NULL DEFAULT FALSE,
+    notes       TEXT,
+    created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (location_id, chapter_id),
+    CONSTRAINT fk_location_chapters_location FOREIGN KEY (location_id) REFERENCES locations(id) ON DELETE CASCADE,
+    CONSTRAINT fk_location_chapters_chapter FOREIGN KEY (chapter_id) REFERENCES chapters(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_location_chapters_chapter ON location_chapters(chapter_id);
+
+-- The working draft of a chapter's outline or text: one row per chapter and kind, saved as the user edits.
+CREATE TABLE IF NOT EXISTS chapter_documents (
+    id          BIGSERIAL PRIMARY KEY,
+    chapter_id  BIGINT NOT NULL,
+    kind        VARCHAR(10) NOT NULL,
+    content     TEXT NOT NULL,
+    word_count  INT NOT NULL DEFAULT 0,
+    updated_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_chapter_documents_chapter FOREIGN KEY (chapter_id) REFERENCES chapters(id) ON DELETE CASCADE,
+    CONSTRAINT uk_chapter_documents UNIQUE (chapter_id, kind),
+    CONSTRAINT ck_chapter_documents_kind CHECK (kind IN ('OUTLINE', 'TEXT'))
+);
+
+-- Snapshots taken only when the user asks to save a new version.
+CREATE TABLE IF NOT EXISTS chapter_versions (
+    id              BIGSERIAL PRIMARY KEY,
+    chapter_id      BIGINT NOT NULL,
+    kind            VARCHAR(10) NOT NULL,
+    version_number  INT NOT NULL,
+    label           VARCHAR(255),
+    content         TEXT NOT NULL,
+    word_count      INT NOT NULL DEFAULT 0,
+    created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_chapter_versions_chapter FOREIGN KEY (chapter_id) REFERENCES chapters(id) ON DELETE CASCADE,
+    CONSTRAINT uk_chapter_versions UNIQUE (chapter_id, kind, version_number),
+    CONSTRAINT ck_chapter_versions_kind CHECK (kind IN ('OUTLINE', 'TEXT'))
+);
+
+-- Feature 007: book pages ---------------------------------------------------
+
+ALTER TABLE books ADD COLUMN IF NOT EXISTS purpose TEXT;
+
+-- Same roles as the chapter links.
+ALTER TABLE character_books ADD COLUMN IF NOT EXISTS role VARCHAR(20) DEFAULT 'MINOR' NOT NULL;
+ALTER TABLE character_books ADD COLUMN IF NOT EXISTS notes TEXT;
+ALTER TABLE event_books ADD COLUMN IF NOT EXISTS role VARCHAR(20) DEFAULT 'OCCURS' NOT NULL;
+ALTER TABLE event_books ADD COLUMN IF NOT EXISTS important BOOLEAN DEFAULT FALSE NOT NULL;
+ALTER TABLE event_books ADD COLUMN IF NOT EXISTS notes TEXT;
+ALTER TABLE location_books ADD COLUMN IF NOT EXISTS role VARCHAR(20) DEFAULT 'SETTING' NOT NULL;
+ALTER TABLE location_books ADD COLUMN IF NOT EXISTS important BOOLEAN DEFAULT FALSE NOT NULL;
+ALTER TABLE location_books ADD COLUMN IF NOT EXISTS notes TEXT;
+
+-- A book's outline: working draft and explicitly saved versions, as for chapters.
+CREATE TABLE IF NOT EXISTS book_documents (
+    id          BIGSERIAL PRIMARY KEY,
+    book_id     BIGINT NOT NULL,
+    kind        VARCHAR(10) NOT NULL,
+    content     TEXT NOT NULL,
+    word_count  INT NOT NULL DEFAULT 0,
+    updated_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_book_documents_book FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE,
+    CONSTRAINT uk_book_documents UNIQUE (book_id, kind),
+    CONSTRAINT ck_book_documents_kind CHECK (kind IN ('OUTLINE'))
+);
+
+CREATE TABLE IF NOT EXISTS book_versions (
+    id              BIGSERIAL PRIMARY KEY,
+    book_id         BIGINT NOT NULL,
+    kind            VARCHAR(10) NOT NULL,
+    version_number  INT NOT NULL,
+    label           VARCHAR(255),
+    content         TEXT NOT NULL,
+    word_count      INT NOT NULL DEFAULT 0,
+    created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_book_versions_book FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE,
+    CONSTRAINT uk_book_versions UNIQUE (book_id, kind, version_number),
+    CONSTRAINT ck_book_versions_kind CHECK (kind IN ('OUTLINE'))
+);

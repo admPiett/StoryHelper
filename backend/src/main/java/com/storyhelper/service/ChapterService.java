@@ -68,7 +68,7 @@ public class ChapterService {
     @Transactional
     public Mono<Chapter> updateChapter(Long chapterId, String title, String description) {
         return findChapterOrNotFound(chapterId)
-                .flatMap(chapter -> updateChapter(chapter, title, description, chapter.getOrderNumber()));
+                .flatMap(chapter -> updateChapter(chapter, title, description, chapter.getPurpose(), chapter.getOrderNumber()));
     }
 
     /**
@@ -78,10 +78,20 @@ public class ChapterService {
     @Transactional
     public Mono<Chapter> updateChapter(Long chapterId, String title, String description, Integer orderNumber) {
         return findChapterOrNotFound(chapterId)
-                .flatMap(existing -> updateChapter(existing, title, description, orderNumber));
+                .flatMap(existing -> updateChapter(existing, title, description, existing.getPurpose(), orderNumber));
     }
 
-    private Mono<Chapter> updateChapter(Chapter existing, String title, String description, Integer orderNumber) {
+    /**
+     * Update a chapter including its purpose. A null purpose keeps the current one; a blank one clears it.
+     */
+    @Transactional
+    public Mono<Chapter> updateChapter(Long chapterId, String title, String description, String purpose, Integer orderNumber) {
+        return findChapterOrNotFound(chapterId)
+                .flatMap(existing -> updateChapter(existing, title, description,
+                        purpose == null ? existing.getPurpose() : (purpose.isBlank() ? null : purpose.trim()), orderNumber));
+    }
+
+    private Mono<Chapter> updateChapter(Chapter existing, String title, String description, String purpose, Integer orderNumber) {
         Long bookId = existing.getBookId();
         int from = existing.getOrderNumber();
 
@@ -96,6 +106,7 @@ public class ChapterService {
                 .then(Mono.defer(() -> {
                     existing.setTitle(title);
                     existing.setDescription(description);
+                    existing.setPurpose(purpose);
                     existing.setOrderNumber(orderNumber);
                     existing.setUpdatedAt(LocalDateTime.now());
                     return chapterRepository.save(existing);

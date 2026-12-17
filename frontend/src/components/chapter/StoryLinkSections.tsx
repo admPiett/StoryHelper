@@ -1,0 +1,149 @@
+import { useCallback } from 'react'
+import { CalendarRange, MapPin, Users } from 'lucide-react'
+import type { LinkCandidate } from '@/components/chapter/LinkSection'
+import { LinkSection } from '@/components/chapter/LinkSection'
+import type {
+  ChapterCharacterLink,
+  ChapterEventLink,
+  ChapterLinkRequest,
+  ChapterLocationLink,
+  LinkKind,
+} from '@/lib/api'
+import { characterApi, eventApi, locationApi } from '@/lib/api'
+import { buildCharacterDetailPath } from '@/lib/characterRoutes'
+import { buildCharacterDisplayName } from '@/lib/characters'
+import { CHARACTER_ROLES, EVENT_ROLES, LOCATION_ROLES } from '@/lib/chapterRoles'
+import { formatEventDates } from '@/lib/events'
+
+interface StoryLinkSectionsProps {
+  /** "chapter" or "book". */
+  parentNoun: string
+  seriesId: number
+  characters: ChapterCharacterLink[]
+  events: ChapterEventLink[]
+  locations: ChapterLocationLink[]
+  descriptions: Record<LinkKind, string>
+  onSave: (kind: LinkKind, targetId: number, request: ChapterLinkRequest) => Promise<void>
+  onRemove: (kind: LinkKind, targetId: number) => Promise<void>
+  /** Extra buttons for the Characters section, and a number to change when its choices should reload. */
+  characterActions?: React.ReactNode
+  characterCandidatesVersion?: number
+}
+
+/** The Details page of a chapter or book: its characters, events and locations, and how each features. */
+export function StoryLinkSections({
+  parentNoun,
+  seriesId,
+  characters,
+  events,
+  locations,
+  descriptions,
+  onSave,
+  onRemove,
+  characterActions,
+  characterCandidatesVersion,
+}: StoryLinkSectionsProps) {
+  const loadCharacters = useCallback(async (): Promise<LinkCandidate[]> => {
+    // Characters belong to one series, so only this series' characters can be linked.
+    const { data } = await characterApi.getAll(undefined, seriesId)
+    return data
+      .map((character) => ({
+        id: character.id,
+        name: buildCharacterDisplayName(character) || `Character #${character.id}`,
+        inSeries: true,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+  }, [seriesId])
+
+  const loadEvents = useCallback(async (): Promise<LinkCandidate[]> => {
+    const { data } = await eventApi.getAll({ size: 100 })
+    return data.content.map((event) => ({
+      id: event.id,
+      name: event.name,
+      meta: formatEventDates(event.startDate, event.endDate),
+      inSeries: event.seriesIds.includes(seriesId),
+    }))
+  }, [seriesId])
+
+  const loadLocations = useCallback(async (): Promise<LinkCandidate[]> => {
+    const { data } = await locationApi.getAll({ size: 100 })
+    return data.content
+      .map((location) => ({
+        id: location.id,
+        name: location.name,
+        meta: location.type,
+        inSeries: location.seriesIds.includes(seriesId),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+  }, [seriesId])
+
+  return (
+    <div className="space-y-6">
+      <LinkSection
+        parentNoun={parentNoun}
+        title="Characters"
+        description={descriptions.characters}
+        icon={<Users className="h-5 w-5 text-muted-foreground" aria-hidden="true" />}
+        noun="character"
+        roles={CHARACTER_ROLES}
+        defaultRole="MAJOR"
+        showImportant={false}
+        items={characters.map((character) => ({
+          id: character.id,
+          name: character.name,
+          href: buildCharacterDetailPath(character.id),
+          role: character.role,
+          notes: character.notes,
+        }))}
+        loadCandidates={loadCharacters}
+        candidatesVersion={characterCandidatesVersion}
+        onSave={(id, request) => onSave('characters', id, request)}
+        onRemove={(id) => onRemove('characters', id)}
+        actions={characterActions}
+      />
+      <LinkSection
+        parentNoun={parentNoun}
+        title="Events"
+        description={descriptions.events}
+        icon={<CalendarRange className="h-5 w-5 text-muted-foreground" aria-hidden="true" />}
+        noun="event"
+        roles={EVENT_ROLES}
+        defaultRole="OCCURS"
+        showImportant
+        items={events.map((event) => ({
+          id: event.id,
+          name: event.name,
+          meta: `${event.type} · ${formatEventDates(event.startDate, event.endDate)}`,
+          href: `/events?event=${event.id}`,
+          role: event.role,
+          important: event.important,
+          notes: event.notes,
+        }))}
+        loadCandidates={loadEvents}
+        onSave={(id, request) => onSave('events', id, request)}
+        onRemove={(id) => onRemove('events', id)}
+      />
+      <LinkSection
+        parentNoun={parentNoun}
+        title="Locations"
+        description={descriptions.locations}
+        icon={<MapPin className="h-5 w-5 text-muted-foreground" aria-hidden="true" />}
+        noun="location"
+        roles={LOCATION_ROLES}
+        defaultRole="SETTING"
+        showImportant
+        items={locations.map((location) => ({
+          id: location.id,
+          name: location.name,
+          meta: location.type,
+          role: location.role,
+          important: location.important,
+          notes: location.notes,
+        }))}
+        loadCandidates={loadLocations}
+        onSave={(id, request) => onSave('locations', id, request)}
+        onRemove={(id) => onRemove('locations', id)}
+      />
+    </div>
+  )
+}

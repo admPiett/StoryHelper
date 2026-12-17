@@ -1,5 +1,43 @@
 # Changelog
 
+## 2026-12-17 - Book Pages (Feature 007)
+
+### Added
+- Each book has its own pages at `/book/{id}`, with previous/next book buttons, Locations and Events buttons, and four tabs:
+  - **Overview**: description, purpose, main characters (point of view or major), key events and locations, and outline and chapter progress.
+  - **Details**: the book's characters, events and locations, each with a role in the book and notes; events and locations can be marked key. New characters can be created here.
+  - **Outline**: a nested bullet outline for the book, versioned the same way as a chapter's.
+  - **Chapters**: every chapter in order with its description (edit it in place), point-of-view characters and word count; add, reorder and delete chapters.
+- Book `purpose` field.
+
+### Changed
+- The old book page (chapter list and book characters tabs) is replaced. Editing a character and their relationships is done on the characters page.
+- A character's last book can't be removed from the book page; an event can't leave a book while one of its chapters has it.
+- Editing a location's books keeps the role and notes stored on its book links.
+- Outline and text endpoints are shared: `/api/{chapters|books}/{id}/documents/...`. Chapter URLs are unchanged; an unknown document now returns "No such document".
+- Database schema (Postgres + H2): `books.purpose`; `role`/`notes` on `character_books`; `role`/`important`/`notes` on `event_books` and `location_books`; new `book_documents` and `book_versions`.
+
+### Validation
+- Backend: `mvn test` PASS (88 tests, 0 failures).
+- Frontend: `tsc` PASS, `vitest` PASS (20 files, 54 tests), `vite build` PASS, ESLint shows only the 5 existing problems.
+
+## 2026-12-17 - Chapter Pages (Feature 007)
+
+### Added
+- Each chapter has its own pages at `/chapter/{id}`, with previous/next chapter buttons and four tabs:
+  - **Overview**: description, purpose, point-of-view characters, key events and locations, and outline/text progress.
+  - **Details**: the chapter's characters, events and locations, each with a role in the chapter and notes; events and locations can be marked key.
+  - **Outline**: nested bullet outline (Enter, Tab/Shift+Tab, Alt+↑/↓, drag to reorder).
+  - **Write**: rich-text editor with headings, lists, quotes, scene breaks and a word count.
+- The outline and text save as a working draft while you edit. Versions are created only with **Save as new version** (optional label); any version can be read, compared word by word with the current draft, or restored.
+- Chapter `purpose` field.
+
+### Changed
+- The book page opens chapters on their own pages instead of editing them in a dialog; a new chapter opens its page once created.
+- Editing an event's links keeps the role and notes stored on its chapter links.
+- Request bodies up to 16 MB are accepted (was 256 KB), so long chapters can be saved whole.
+- Database schema (Postgres + H2): `chapters.purpose`; `role`/`notes` on `character_chapters`; `role`/`important`/`notes` on `event_chapters`; new `location_chapters`, `chapter_documents` and `chapter_versions`. Existing H2 databases pick up the new columns on startup.
+
 ## 2026-12-16 - Add Event Entity (Feature 006)
 
 ### Added

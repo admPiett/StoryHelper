@@ -317,16 +317,23 @@ public class LocationService {
                 .then();
     }
 
+    /**
+     * Links that stay are left untouched, so details stored on them (the role and notes from the
+     * book page) survive an edit of the location.
+     */
     private Mono<Void> replaceBookAssociations(Long locationId, List<Long> bookIds) {
-        return locationBookRepository.findByLocationId(locationId)
-                .flatMap(link -> locationBookRepository.deleteById(link.getId()))
-                .thenMany(Flux.fromIterable(bookIds)
-                        .flatMap(bookId -> locationBookRepository.save(LocationBook.builder()
+        return locationBookRepository.findByLocationId(locationId).collectList()
+                .flatMap(existing -> Flux.fromIterable(existing)
+                        .filter(link -> !bookIds.contains(link.getBookId()))
+                        .concatMap(link -> locationBookRepository.deleteById(link.getId()))
+                        .then(Mono.just(existing.stream().map(LocationBook::getBookId).toList())))
+                .flatMapMany(kept -> Flux.fromIterable(bookIds).filter(bookId -> !kept.contains(bookId)))
+                        .concatMap(bookId -> locationBookRepository.save(LocationBook.builder()
                                 .locationId(locationId)
                                 .bookId(bookId)
                                 .createdAt(LocalDateTime.now())
                                 .updatedAt(LocalDateTime.now())
-                                .build())))
+                                .build()))
                 .then();
     }
 

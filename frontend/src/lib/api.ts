@@ -85,6 +85,7 @@ export interface Book {
   seriesId: number
   title: string
   description?: string
+  purpose?: string | null
   orderNumber: number
 }
 
@@ -92,6 +93,8 @@ export interface BookRequest {
   seriesId?: number
   title: string
   description?: string
+  /** Omit to keep the current purpose; an empty string clears it. */
+  purpose?: string
   orderNumber: number
 }
 
@@ -261,6 +264,7 @@ export interface Chapter {
   bookId: number
   title: string
   description?: string
+  purpose?: string | null
   orderNumber: number
 }
 
@@ -268,7 +272,146 @@ export interface ChapterRequest {
   bookId: number
   title: string
   description?: string
+  /** Omit to keep the current purpose; an empty string clears it. */
+  purpose?: string
   orderNumber: number
+}
+
+// --- Chapter pages ---
+
+export type ChapterCharacterRole = 'POV' | 'MAJOR' | 'MINOR' | 'MENTIONED'
+export type ChapterEventRole = 'OCCURS' | 'FLASHBACK' | 'REFERENCED' | 'FORESHADOWED'
+export type ChapterLocationRole = 'MAIN_SETTING' | 'SETTING' | 'MENTIONED'
+
+export interface ChapterRef {
+  id: number
+  title: string
+  orderNumber: number
+}
+
+export interface ChapterCharacterLink {
+  id: number
+  name: string
+  role: ChapterCharacterRole
+  notes?: string | null
+}
+
+export interface ChapterEventLink {
+  id: number
+  name: string
+  type: StoryEventType
+  startDate?: string | null
+  endDate?: string | null
+  role: ChapterEventRole
+  important: boolean
+  notes?: string | null
+}
+
+export interface ChapterLocationLink {
+  id: number
+  name: string
+  type: LocationType
+  role: ChapterLocationRole
+  important: boolean
+  notes?: string | null
+}
+
+/** updatedAt is null until something has been written. */
+export interface ChapterDocumentSummary {
+  wordCount: number
+  updatedAt?: string | null
+  versionCount: number
+}
+
+export interface ChapterPage {
+  chapter: Chapter & { createdAt: string; updatedAt: string }
+  book: { id: number; title: string; orderNumber: number; seriesId: number }
+  series: { id: number; title: string }
+  chapterCount: number
+  previousChapter?: ChapterRef | null
+  nextChapter?: ChapterRef | null
+  characters: ChapterCharacterLink[]
+  events: ChapterEventLink[]
+  locations: ChapterLocationLink[]
+  outline: ChapterDocumentSummary
+  text: ChapterDocumentSummary
+}
+
+export interface ChapterLinkRequest {
+  role?: string
+  important?: boolean
+  notes?: string
+}
+
+export type LinkKind = 'characters' | 'events' | 'locations'
+
+/** Who a document belongs to, as it appears in the API path. */
+export type DocumentOwner = 'chapters' | 'books'
+/** Chapters have both; books have only an outline. */
+export type DocumentKind = 'outline' | 'text'
+
+export interface DocumentDraft {
+  kind: 'OUTLINE' | 'TEXT'
+  content: string
+  wordCount: number
+  updatedAt?: string | null
+}
+
+export interface DocumentVersionSummary {
+  id: number
+  versionNumber: number
+  label?: string | null
+  wordCount: number
+  createdAt: string
+}
+
+export interface DocumentVersion extends DocumentVersionSummary {
+  kind: 'OUTLINE' | 'TEXT'
+  content: string
+}
+
+// --- Book pages ---
+
+export interface BookRef {
+  id: number
+  title: string
+  orderNumber: number
+}
+
+/** A chapter as its book's Chapters page lists it. textUpdatedAt is null until there's text. */
+export interface BookChapterSummary {
+  id: number
+  title: string
+  description?: string | null
+  purpose?: string | null
+  orderNumber: number
+  textWords: number
+  textUpdatedAt?: string | null
+  outlineWords: number
+  povCharacters: string[]
+}
+
+export interface BookPage {
+  book: {
+    id: number
+    seriesId: number
+    title: string
+    description?: string | null
+    purpose?: string | null
+    orderNumber: number
+    createdAt: string
+    updatedAt: string
+  }
+  series: { id: number; title: string }
+  bookCount: number
+  previousBook?: BookRef | null
+  nextBook?: BookRef | null
+  chapters: BookChapterSummary[]
+  totalWords: number
+  characters: ChapterCharacterLink[]
+  events: ChapterEventLink[]
+  locations: ChapterLocationLink[]
+  outline: ChapterDocumentSummary
 }
 
 export type MentionSourceType = 'SERIES' | 'BOOK' | 'CHAPTER' | 'CHARACTER'
@@ -349,6 +492,39 @@ export const bookApi = {
   create: (data: BookRequest) => api.post<Book>('/books', data),
   update: (id: number, data: BookRequest) => api.put<Book>(`/books/${id}`, data),
   delete: (id: number) => api.delete(`/books/${id}`),
+}
+
+export const chapterPageApi = {
+  getPage: (chapterId: number) => api.get<ChapterPage>(`/chapters/${chapterId}/page`),
+  saveLink: (chapterId: number, kind: LinkKind, targetId: number, data: ChapterLinkRequest) =>
+    api.put<ChapterPage>(`/chapters/${chapterId}/${kind}/${targetId}`, data),
+  removeLink: (chapterId: number, kind: LinkKind, targetId: number) =>
+    api.delete<ChapterPage>(`/chapters/${chapterId}/${kind}/${targetId}`),
+
+}
+
+/** The outline and text documents of a chapter, and the outline of a book. */
+export const documentApi = {
+  getDraft: (owner: DocumentOwner, ownerId: number, kind: DocumentKind) =>
+    api.get<DocumentDraft>(`/${owner}/${ownerId}/documents/${kind}`),
+  saveDraft: (owner: DocumentOwner, ownerId: number, kind: DocumentKind, content: string) =>
+    api.put<DocumentDraft>(`/${owner}/${ownerId}/documents/${kind}`, { content }),
+  getVersions: (owner: DocumentOwner, ownerId: number, kind: DocumentKind) =>
+    api.get<DocumentVersionSummary[]>(`/${owner}/${ownerId}/documents/${kind}/versions`),
+  getVersion: (owner: DocumentOwner, ownerId: number, kind: DocumentKind, versionId: number) =>
+    api.get<DocumentVersion>(`/${owner}/${ownerId}/documents/${kind}/versions/${versionId}`),
+  saveVersion: (owner: DocumentOwner, ownerId: number, kind: DocumentKind, content: string, label?: string) =>
+    api.post<DocumentVersionSummary>(`/${owner}/${ownerId}/documents/${kind}/versions`, { content, label }),
+  restoreVersion: (owner: DocumentOwner, ownerId: number, kind: DocumentKind, versionId: number) =>
+    api.post<DocumentDraft>(`/${owner}/${ownerId}/documents/${kind}/versions/${versionId}/restore`),
+}
+
+export const bookPageApi = {
+  getPage: (bookId: number) => api.get<BookPage>(`/books/${bookId}/page`),
+  saveLink: (bookId: number, kind: LinkKind, targetId: number, data: ChapterLinkRequest) =>
+    api.put<BookPage>(`/books/${bookId}/${kind}/${targetId}`, data),
+  removeLink: (bookId: number, kind: LinkKind, targetId: number) =>
+    api.delete<BookPage>(`/books/${bookId}/${kind}/${targetId}`),
 }
 
 export const chapterApi = {

@@ -26,6 +26,10 @@ public class Book {
     @Column("description")
     private String description;
 
+    /** What the book is for in the series: free text shown on its overview. */
+    @Column("purpose")
+    private String purpose;
+
     @Column("order_number")
     private Integer orderNumber;
 

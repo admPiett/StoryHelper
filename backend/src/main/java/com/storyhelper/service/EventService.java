@@ -296,7 +296,7 @@ public class EventService {
         Mono<List<LinkSummary>> chapters = linked(EventLink.CHAPTER, id, chapterRepository::findAllById,
                 c -> summary(c.getId(), c.getTitle(), c.getBookId()));
         Mono<List<LinkSummary>> characters = linked(EventLink.CHARACTER, id, characterRepository::findAllById,
-                c -> summary(c.getId(), displayName(c), null));
+                c -> summary(c.getId(), CharacterNames.displayName(c), null));
         Mono<List<LinkSummary>> locations = linked(EventLink.LOCATION, id, locationRepository::findAllById,
                 l -> summary(l.getId(), l.getName(), null));
 
@@ -334,13 +334,6 @@ public class EventService {
 
     private static LinkSummary summary(Long id, String title, Long parentId) {
         return LinkSummary.builder().id(id).title(title == null ? "" : title).parentId(parentId).build();
-    }
-
-    private static String displayName(Character character) {
-        return java.util.stream.Stream.of(character.getTitle(), character.getFirstName(), character.getMiddleName(), character.getLastName())
-                .filter(part -> part != null && !part.isBlank())
-                .map(String::trim)
-                .collect(Collectors.joining(" "));
     }
 
     private static <T> Mono<T> badRequest(String message) {
