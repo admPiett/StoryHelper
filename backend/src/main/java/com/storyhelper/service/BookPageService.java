@@ -25,6 +25,7 @@ import com.storyhelper.repository.LocationSeriesRepository;
 import com.storyhelper.repository.SeriesRepository;
 import com.storyhelper.repository.StoryLink;
 import com.storyhelper.repository.StoryLinkRepository;
+import com.storyhelper.repository.StoryObjectRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -42,8 +43,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * The book pages: the book in its series, its chapters at a glance, and how characters, events and
- * locations feature in it.
+ * The book pages: the book in its series, its chapters at a glance, and how characters, events,
+ * locations and objects feature in it.
  *
  * <p>Book links keep the rules the rest of the app has: a character stays linked to at least one
  * book, an event linked to a book is linked to its series too and can't leave the book while one of
@@ -62,6 +63,7 @@ public class BookPageService {
     private final EventLinkRepository eventLinkRepository;
     private final LocationRepository locationRepository;
     private final LocationSeriesRepository locationSeriesRepository;
+    private final StoryObjectRepository objectRepository;
     private final StoryLinkRepository linkRepository;
     private final StoryLinkService linkService;
     private final StoryDocumentService documentService;
@@ -78,6 +80,7 @@ public class BookPageService {
                         linkService.characters(StoryLink.BOOK_CHARACTER, bookId),
                         linkService.events(StoryLink.BOOK_EVENT, bookId),
                         linkService.locations(StoryLink.BOOK_LOCATION, bookId),
+                        linkService.objects(StoryLink.BOOK_OBJECT, bookId),
                         documentService.summary(DocumentOwner.BOOK, bookId, DocumentKind.OUTLINE))
                 .map(t -> {
                     Map<Integer, Book> byOrder = t.getT2().stream()
@@ -92,7 +95,7 @@ public class BookPageService {
                             ref(byOrder.get(book.getOrderNumber() + 1)),
                             chapters,
                             chapters.stream().mapToInt(ChapterSummary::textWords).sum(),
-                            t.getT4(), t.getT5(), t.getT6(), t.getT7());
+                            t.getT4(), t.getT5(), t.getT6(), t.getT7(), t.getT8());
                 }));
     }
 
@@ -233,6 +236,43 @@ public class BookPageService {
     public Mono<BookPageResponse> removeLocation(Long bookId, Long locationId) {
         return findBook(bookId)
                 .then(linkService.remove(StoryLink.BOOK_LOCATION, bookId, locationId, "book"))
+                .then(Mono.defer(() -> getPage(bookId)));
+    }
+
+    /** The object must be in the book's series. */
+    @Transactional
+    public Mono<BookPageResponse> saveObject(Long bookId, Long objectId, ChapterLinkRequest request) {
+        return Mono.defer(() -> {
+            StoryLinkService.Details details = StoryLinkService.details(StoryLink.BOOK_OBJECT, request);
+            return findBook(bookId)
+                    .zipWith(objectRepository.findById(objectId).switchIfEmpty(notFound("Object", objectId)))
+                    .flatMap(t -> Objects.equals(t.getT1().getSeriesId(), t.getT2().getSeriesId())
+                            ? Mono.<Void>empty()
+                            : badRequest("\"" + t.getT2().getName() + "\" belongs to a different series"))
+                    .then(Mono.defer(() -> linkService.save(StoryLink.BOOK_OBJECT, bookId, objectId, details)))
+                    .then(Mono.defer(() -> getPage(bookId)));
+        });
+    }
+
+    /** Refused while one of the book's chapters still has the object: chapter links need the book link. */
+    @Transactional
+    public Mono<BookPageResponse> removeObject(Long bookId, Long objectId) {
+        return findBook(bookId)
+                .then(chapterRepository.findByBookIdOrderByOrderNumber(bookId).collectList())
+                .flatMap(chapters -> linkRepository.findByTarget(StoryLink.CHAPTER_OBJECT, objectId)
+                        .map(StoryLinkRepository.Row::targetId)
+                        .collectList()
+                        .flatMap(objectChapters -> {
+                            List<String> blocking = chapters.stream()
+                                    .filter(chapter -> objectChapters.contains(chapter.getId()))
+                                    .map(chapter -> "\"" + chapter.getTitle() + "\"")
+                                    .toList();
+                            return blocking.isEmpty()
+                                    ? linkService.remove(StoryLink.BOOK_OBJECT, bookId, objectId, "book")
+                                    : Mono.<Void>error(new ResponseStatusException(HttpStatus.CONFLICT,
+                                            "This object is still in chapter " + String.join(", ", blocking)
+                                                    + ". Remove it from " + (blocking.size() == 1 ? "that chapter" : "those chapters") + " first."));
+                        }))
                 .then(Mono.defer(() -> getPage(bookId)));
     }
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-17 - Objects (Feature 009)
+
+### Added
+- **Objects**: things in the story such as a ring, a sword or a horse, each in one series, with a name, a description and one category (Weapon, Armor, Jewelry, Artifact, Tool, Document, Clothing, Vehicle, Animal, Other). Animals are objects in their own category.
+- An Objects page at `/objects`: cards with owners and counts, a detail pane, and filters by category and text. It's in the sidebar and has buttons on series, book and character pages, which open it filtered to that series, book or character.
+- Characters are tied to an object with a role (Owner, Carrier, Creator, Rider/handler, Other) and notes. An object can have several owners.
+- Objects can be put in books and chapters, from the object's form or from the **Objects** section of a chapter's or book's Details page, with a role (Appears, Used, Mentioned), notes and a key flag. Key objects show on the overview. An object in a chapter is in that chapter's book too, and the book can't drop it while the chapter has it.
+- Database schema (Postgres + H2): new `story_objects`, `object_characters`, `object_books` and `object_chapters`.
+
+### Validation
+- Backend: `mvn test` PASS (102 tests, 0 failures).
+- Frontend: `tsc` PASS, `vitest` PASS (23 files, 59 tests), `vite build` PASS, ESLint shows only the 5 existing problems.
+
 ## 2026-12-17 - Story Dates and Calendars (Feature 008)
 
 ### Added

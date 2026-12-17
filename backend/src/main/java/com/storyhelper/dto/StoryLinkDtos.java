@@ -1,7 +1,7 @@
 package com.storyhelper.dto;
 
 
-/** How a character, event or location features in a chapter or book, as shown on their pages. */
+/** How a character, event, location or object features in a chapter or book, as shown on their pages. */
 public final class StoryLinkDtos {
 
     private StoryLinkDtos() {
@@ -15,5 +15,8 @@ public final class StoryLinkDtos {
     }
 
     public record LocationLink(Long id, String name, String type, String role, boolean important, String notes) {
+    }
+
+    public record ObjectLink(Long id, String name, String category, String role, boolean important, String notes) {
     }
 }

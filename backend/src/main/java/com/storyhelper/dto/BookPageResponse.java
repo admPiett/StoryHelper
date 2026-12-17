@@ -3,13 +3,14 @@ package com.storyhelper.dto;
 import com.storyhelper.dto.StoryLinkDtos.CharacterLink;
 import com.storyhelper.dto.StoryLinkDtos.EventLink;
 import com.storyhelper.dto.StoryLinkDtos.LocationLink;
+import com.storyhelper.dto.StoryLinkDtos.ObjectLink;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
 /**
  * Everything a book's pages show apart from its outline: the book in its series, its chapters at a
- * glance, its linked characters, events and locations, and a summary of its outline.
+ * glance, its linked characters, events, locations and objects, and a summary of its outline.
  */
 public record BookPageResponse(
         BookInfo book,
@@ -22,6 +23,7 @@ public record BookPageResponse(
         List<CharacterLink> characters,
         List<EventLink> events,
         List<LocationLink> locations,
+        List<ObjectLink> objects,
         DocumentSummary outline) {
 
     public record BookInfo(Long id, Long seriesId, String title, String description, String purpose,

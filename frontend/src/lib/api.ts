@@ -323,6 +323,15 @@ export interface ChapterLocationLink {
   notes?: string | null
 }
 
+export interface ChapterObjectLink {
+  id: number
+  name: string
+  category: StoryObjectCategory
+  role: ChapterObjectRole
+  important: boolean
+  notes?: string | null
+}
+
 /** updatedAt is null until something has been written. */
 export interface ChapterDocumentSummary {
   wordCount: number
@@ -348,6 +357,7 @@ export interface ChapterPage {
   characters: ChapterCharacterLink[]
   events: ChapterEventLink[]
   locations: ChapterLocationLink[]
+  objects: ChapterObjectLink[]
   outline: ChapterDocumentSummary
   text: ChapterDocumentSummary
 }
@@ -358,7 +368,7 @@ export interface ChapterLinkRequest {
   notes?: string
 }
 
-export type LinkKind = 'characters' | 'events' | 'locations'
+export type LinkKind = 'characters' | 'events' | 'locations' | 'objects'
 
 /** Who a document belongs to, as it appears in the API path. */
 export type DocumentOwner = 'chapters' | 'books'
@@ -426,6 +436,7 @@ export interface BookPage {
   characters: ChapterCharacterLink[]
   events: ChapterEventLink[]
   locations: ChapterLocationLink[]
+  objects: ChapterObjectLink[]
   outline: ChapterDocumentSummary
 }
 
@@ -636,6 +647,99 @@ export const eventApi = {
   addRelationship: (id: number, kind: StoryEventRelationKind, targetEventId: number) =>
     api.post<StoryEventDetail>(`/events/${id}/relationships`, { kind, targetEventId }),
   removeRelationship: (relationshipId: number) => api.delete(`/events/relationships/${relationshipId}`),
+}
+
+// --- Objects ---
+
+export type StoryObjectCategory =
+  | 'WEAPON'
+  | 'ARMOR'
+  | 'JEWELRY'
+  | 'ARTIFACT'
+  | 'TOOL'
+  | 'DOCUMENT'
+  | 'CLOTHING'
+  | 'VEHICLE'
+  | 'ANIMAL'
+  | 'OTHER'
+
+/** How a character is tied to an object. */
+export type ObjectCharacterRole = 'OWNER' | 'CARRIER' | 'CREATOR' | 'HANDLER' | 'OTHER'
+
+/** How an object features in a chapter or book. */
+export type ChapterObjectRole = 'APPEARS' | 'USED' | 'MENTIONED'
+
+/** An object as listed. owners are the characters with the OWNER role. */
+export interface StoryObject {
+  id: number
+  seriesId: number
+  name: string
+  category: StoryObjectCategory
+  description?: string | null
+  owners: string[]
+  characterCount: number
+  bookCount: number
+  chapterCount: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface StoryObjectDetail {
+  id: number
+  seriesId: number
+  seriesTitle: string
+  name: string
+  category: StoryObjectCategory
+  description?: string | null
+  characters: { id: number; name: string; role: ObjectCharacterRole; notes?: string | null }[]
+  books: { id: number; title: string; orderNumber: number; role: ChapterObjectRole; important: boolean; notes?: string | null }[]
+  chapters: {
+    id: number
+    title: string
+    orderNumber: number
+    bookId: number
+    bookTitle?: string | null
+    bookOrderNumber?: number | null
+    role: ChapterObjectRole
+    important: boolean
+    notes?: string | null
+  }[]
+  createdAt: string
+  updatedAt: string
+}
+
+/**
+ * The lists replace the current ones. Books and chapters already linked keep their role, key flag and
+ * notes; a chapter brings its book.
+ */
+export interface StoryObjectRequest {
+  seriesId: number
+  name: string
+  category: StoryObjectCategory
+  description?: string
+  characters: { characterId: number; role: ObjectCharacterRole; notes?: string }[]
+  bookIds: number[]
+  chapterIds: number[]
+}
+
+export interface StoryObjectListParams {
+  page?: number
+  size?: number
+  seriesId?: number
+  bookId?: number
+  chapterId?: number
+  characterId?: number
+  category?: StoryObjectCategory
+  search?: string
+}
+
+export const objectApi = {
+  getAll: (params?: StoryObjectListParams) =>
+    api.get<PaginatedResponse<StoryObject>>('/objects', { params }),
+  getById: (id: number) => api.get<StoryObjectDetail>(`/objects/${id}`),
+  create: (data: StoryObjectRequest) => api.post<StoryObjectDetail>('/objects', data),
+  update: (id: number, data: StoryObjectRequest) => api.put<StoryObjectDetail>(`/objects/${id}`, data),
+  delete: (id: number) => api.delete(`/objects/${id}`),
 }
 
 export const mentionApi = {

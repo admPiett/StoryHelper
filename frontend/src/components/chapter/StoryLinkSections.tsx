@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { CalendarRange, MapPin, Users } from 'lucide-react'
+import { CalendarRange, MapPin, Package, Users } from 'lucide-react'
 import type { LinkCandidate } from '@/components/chapter/LinkSection'
 import { LinkSection } from '@/components/chapter/LinkSection'
 import type {
@@ -7,12 +7,14 @@ import type {
   ChapterEventLink,
   ChapterLinkRequest,
   ChapterLocationLink,
+  ChapterObjectLink,
   LinkKind,
 } from '@/lib/api'
-import { characterApi, eventApi, locationApi } from '@/lib/api'
+import { characterApi, eventApi, locationApi, objectApi } from '@/lib/api'
 import { buildCharacterDetailPath } from '@/lib/characterRoutes'
 import { buildCharacterDisplayName } from '@/lib/characters'
-import { CHARACTER_ROLES, EVENT_ROLES, LOCATION_ROLES } from '@/lib/chapterRoles'
+import { CHARACTER_ROLES, EVENT_ROLES, LOCATION_ROLES, OBJECT_ROLES } from '@/lib/chapterRoles'
+import { categoryLabel } from '@/lib/objects'
 import { useCalendars } from '@/hooks/useCalendars'
 import { formatDays } from '@/lib/calendar'
 
@@ -23,6 +25,7 @@ interface StoryLinkSectionsProps {
   characters: ChapterCharacterLink[]
   events: ChapterEventLink[]
   locations: ChapterLocationLink[]
+  objects: ChapterObjectLink[]
   descriptions: Record<LinkKind, string>
   onSave: (kind: LinkKind, targetId: number, request: ChapterLinkRequest) => Promise<void>
   onRemove: (kind: LinkKind, targetId: number) => Promise<void>
@@ -31,13 +34,14 @@ interface StoryLinkSectionsProps {
   characterCandidatesVersion?: number
 }
 
-/** The Details page of a chapter or book: its characters, events and locations, and how each features. */
+/** The Details page of a chapter or book: its characters, events, locations and objects, and how each features. */
 export function StoryLinkSections({
   parentNoun,
   seriesId,
   characters,
   events,
   locations,
+  objects,
   descriptions,
   onSave,
   onRemove,
@@ -78,6 +82,17 @@ export function StoryLinkSections({
         inSeries: location.seriesIds.includes(seriesId),
       }))
       .sort((a, b) => a.name.localeCompare(b.name))
+  }, [seriesId])
+
+  const loadObjects = useCallback(async (): Promise<LinkCandidate[]> => {
+    // Objects belong to one series, so only this series' objects can be linked.
+    const { data } = await objectApi.getAll({ seriesId, size: 100 })
+    return data.content.map((object) => ({
+      id: object.id,
+      name: object.name,
+      meta: categoryLabel(object.category),
+      inSeries: true,
+    }))
   }, [seriesId])
 
   return (
@@ -146,6 +161,28 @@ export function StoryLinkSections({
         loadCandidates={loadLocations}
         onSave={(id, request) => onSave('locations', id, request)}
         onRemove={(id) => onRemove('locations', id)}
+      />
+      <LinkSection
+        parentNoun={parentNoun}
+        title="Objects"
+        description={descriptions.objects}
+        icon={<Package className="h-5 w-5 text-muted-foreground" aria-hidden="true" />}
+        noun="object"
+        roles={OBJECT_ROLES}
+        defaultRole="APPEARS"
+        showImportant
+        items={objects.map((object) => ({
+          id: object.id,
+          name: object.name,
+          meta: categoryLabel(object.category),
+          href: `/objects?object=${object.id}`,
+          role: object.role,
+          important: object.important,
+          notes: object.notes,
+        }))}
+        loadCandidates={loadObjects}
+        onSave={(id, request) => onSave('objects', id, request)}
+        onRemove={(id) => onRemove('objects', id)}
       />
     </div>
   )

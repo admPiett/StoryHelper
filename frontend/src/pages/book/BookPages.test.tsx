@@ -23,6 +23,7 @@ const apiMock = vi.hoisted(() => ({
   characterApi: { getAll: vi.fn(), create: vi.fn() },
   eventApi: { getAll: vi.fn() },
   locationApi: { getAll: vi.fn() },
+  objectApi: { getAll: vi.fn() },
 }))
 
 vi.mock('@/lib/api', () => ({ ...apiMock, extractApiError: (_: unknown, fallback: string) => fallback }))
@@ -79,6 +80,7 @@ const page: BookPage = {
   ],
   events: [],
   locations: [{ id: 30, name: 'Rivendell', type: 'Town', role: 'SETTING', important: true, notes: null }],
+  objects: [{ id: 40, name: 'Shadowfax', category: 'ANIMAL', role: 'APPEARS', important: true, notes: null }],
   outline: { wordCount: 0, updatedAt: null, versionCount: 0 },
 }
 
@@ -113,6 +115,8 @@ describe('book pages', () => {
     expect(within(main).getByText('Frodo Baggins')).toBeInTheDocument()
     expect(within(main).queryByText('Fatty Bolger')).not.toBeInTheDocument()
     expect(screen.getByText('Rivendell')).toBeInTheDocument()
+    expect(screen.getByText('Shadowfax')).toBeInTheDocument()
+    expect(screen.getByText('Appears · Animal')).toBeInTheDocument()
 
     expect(screen.getByRole('link', { name: /Chapters\s*1,200\s*words/ })).toHaveAttribute('href', '/book/2/chapters')
     expect(screen.getByText('2 chapters · 1 with text')).toBeInTheDocument()
@@ -160,6 +164,7 @@ describe('book pages', () => {
     apiMock.characterApi.getAll.mockResolvedValue({ data: [] })
     apiMock.eventApi.getAll.mockResolvedValue({ data: { content: [] } })
     apiMock.locationApi.getAll.mockResolvedValue({ data: { content: [] } })
+    apiMock.objectApi.getAll.mockResolvedValue({ data: { content: [] } })
     apiMock.bookPageApi.saveLink.mockResolvedValue({ data: page })
     renderAt('/book/2/details')
 

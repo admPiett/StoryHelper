@@ -4,14 +4,17 @@ import com.storyhelper.dto.ChapterLinkRequest;
 import com.storyhelper.dto.StoryLinkDtos.CharacterLink;
 import com.storyhelper.dto.StoryLinkDtos.EventLink;
 import com.storyhelper.dto.StoryLinkDtos.LocationLink;
+import com.storyhelper.dto.StoryLinkDtos.ObjectLink;
 import com.storyhelper.model.Character;
 import com.storyhelper.model.Event;
 import com.storyhelper.model.Location;
+import com.storyhelper.model.StoryObject;
 import com.storyhelper.repository.CharacterRepository;
 import com.storyhelper.repository.EventRepository;
 import com.storyhelper.repository.LocationRepository;
 import com.storyhelper.repository.StoryLink;
 import com.storyhelper.repository.StoryLinkRepository;
+import com.storyhelper.repository.StoryObjectRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -41,6 +44,7 @@ public class StoryLinkService {
     private final CharacterRepository characterRepository;
     private final EventRepository eventRepository;
     private final LocationRepository locationRepository;
+    private final StoryObjectRepository objectRepository;
 
     // --- Loading ---
 
@@ -80,6 +84,18 @@ public class StoryLinkService {
                         .toList());
     }
 
+    /** Linked objects, key ones first, then by role and name. */
+    public Mono<List<ObjectLink>> objects(StoryLink link, Long parentId) {
+        return linked(link, parentId, objectRepository::findAllById, StoryObject::getId)
+                .map(rows -> rows.stream()
+                        .map(r -> new ObjectLink(r.target().getId(), r.target().getName(), r.target().getCategory(),
+                                r.row().role(), r.row().important(), r.row().notes()))
+                        .sorted(Comparator.comparing((ObjectLink o) -> !o.important())
+                                .thenComparing(o -> rank(ChapterLinkRoles.OBJECT, o.role()))
+                                .thenComparing(ObjectLink::name, String.CASE_INSENSITIVE_ORDER))
+                        .toList());
+    }
+
     private record Linked<T>(StoryLinkRepository.Row row, T target) {
     }
 
@@ -107,16 +123,22 @@ public class StoryLinkService {
             case CHAPTER_CHARACTER, BOOK_CHARACTER -> ChapterLinkRoles.CHARACTER;
             case CHAPTER_EVENT, BOOK_EVENT -> ChapterLinkRoles.EVENT;
             case CHAPTER_LOCATION, BOOK_LOCATION -> ChapterLinkRoles.LOCATION;
+            case CHAPTER_OBJECT, BOOK_OBJECT -> ChapterLinkRoles.OBJECT;
+            case OBJECT_CHARACTER -> StoryObject.CHARACTER_ROLES;
         };
         String fallback = switch (link) {
             case CHAPTER_CHARACTER, BOOK_CHARACTER -> ChapterLinkRoles.DEFAULT_CHARACTER_ROLE;
             case CHAPTER_EVENT, BOOK_EVENT -> ChapterLinkRoles.DEFAULT_EVENT_ROLE;
             case CHAPTER_LOCATION, BOOK_LOCATION -> ChapterLinkRoles.DEFAULT_LOCATION_ROLE;
+            case CHAPTER_OBJECT, BOOK_OBJECT -> ChapterLinkRoles.DEFAULT_OBJECT_ROLE;
+            case OBJECT_CHARACTER -> StoryObject.DEFAULT_CHARACTER_ROLE;
         };
         String label = switch (link) {
             case CHAPTER_CHARACTER, BOOK_CHARACTER -> "Character";
             case CHAPTER_EVENT, BOOK_EVENT -> "Event";
             case CHAPTER_LOCATION, BOOK_LOCATION -> "Location";
+            case CHAPTER_OBJECT, BOOK_OBJECT -> "Object";
+            case OBJECT_CHARACTER -> "Character";
         };
 
         String role = request == null || request.role() == null || request.role().isBlank() ? fallback : request.role();

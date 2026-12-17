@@ -3,13 +3,14 @@ package com.storyhelper.dto;
 import com.storyhelper.dto.StoryLinkDtos.CharacterLink;
 import com.storyhelper.dto.StoryLinkDtos.EventLink;
 import com.storyhelper.dto.StoryLinkDtos.LocationLink;
+import com.storyhelper.dto.StoryLinkDtos.ObjectLink;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
 /**
  * Everything a chapter's pages show apart from the outline and text themselves: the chapter, where it
- * sits in its book, its linked characters, events and locations, and a summary of its drafts.
+ * sits in its book, its linked characters, events, locations and objects, and a summary of its drafts.
  */
 public record ChapterPageResponse(
         ChapterInfo chapter,
@@ -21,6 +22,7 @@ public record ChapterPageResponse(
         List<CharacterLink> characters,
         List<EventLink> events,
         List<LocationLink> locations,
+        List<ObjectLink> objects,
         DocumentSummary outline,
         DocumentSummary text) {
 

@@ -379,3 +379,62 @@ CREATE TABLE IF NOT EXISTS calendar_weekdays (
     PRIMARY KEY (calendar_id, position),
     CONSTRAINT fk_calendar_weekdays_calendar FOREIGN KEY (calendar_id) REFERENCES calendars(id) ON DELETE CASCADE
 );
+
+-- -----------------------------------------------------------------------
+-- Feature 009: objects
+-- -----------------------------------------------------------------------
+
+-- Things in the story: the One Ring, the sword Sting, a horse. Each belongs to one series.
+-- Categories: WEAPON, ARMOR, JEWELRY, ARTIFACT, TOOL, DOCUMENT, CLOTHING, VEHICLE, ANIMAL, OTHER.
+CREATE TABLE IF NOT EXISTS story_objects (
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    series_id   BIGINT NOT NULL,
+    name        VARCHAR(255) NOT NULL,
+    category    VARCHAR(20) NOT NULL,
+    description CLOB,
+    created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_story_objects_series FOREIGN KEY (series_id) REFERENCES series(id) ON DELETE CASCADE
+);
+
+-- Roles: OWNER, CARRIER, CREATOR, HANDLER, OTHER.
+CREATE TABLE IF NOT EXISTS object_characters (
+    object_id    BIGINT NOT NULL,
+    character_id BIGINT NOT NULL,
+    role         VARCHAR(20) NOT NULL DEFAULT 'OWNER',
+    notes        CLOB,
+    created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (object_id, character_id),
+    CONSTRAINT fk_object_characters_object FOREIGN KEY (object_id) REFERENCES story_objects(id) ON DELETE CASCADE,
+    CONSTRAINT fk_object_characters_target FOREIGN KEY (character_id) REFERENCES characters(id) ON DELETE CASCADE
+);
+
+-- Roles: APPEARS, USED, MENTIONED.
+CREATE TABLE IF NOT EXISTS object_books (
+    object_id   BIGINT NOT NULL,
+    book_id     BIGINT NOT NULL,
+    role        VARCHAR(20) NOT NULL DEFAULT 'APPEARS',
+    important   BOOLEAN NOT NULL DEFAULT FALSE,
+    notes       CLOB,
+    created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (object_id, book_id),
+    CONSTRAINT fk_object_books_object FOREIGN KEY (object_id) REFERENCES story_objects(id) ON DELETE CASCADE,
+    CONSTRAINT fk_object_books_target FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS object_chapters (
+    object_id   BIGINT NOT NULL,
+    chapter_id  BIGINT NOT NULL,
+    role        VARCHAR(20) NOT NULL DEFAULT 'APPEARS',
+    important   BOOLEAN NOT NULL DEFAULT FALSE,
+    notes       CLOB,
+    created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (object_id, chapter_id),
+    CONSTRAINT fk_object_chapters_object FOREIGN KEY (object_id) REFERENCES story_objects(id) ON DELETE CASCADE,
+    CONSTRAINT fk_object_chapters_target FOREIGN KEY (chapter_id) REFERENCES chapters(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_story_objects_series ON story_objects(series_id);
+CREATE INDEX IF NOT EXISTS idx_object_characters_target ON object_characters(character_id);
+CREATE INDEX IF NOT EXISTS idx_object_books_target ON object_books(book_id);
+CREATE INDEX IF NOT EXISTS idx_object_chapters_target ON object_chapters(chapter_id);

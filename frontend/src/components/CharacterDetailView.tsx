@@ -1,4 +1,5 @@
-import { ArrowLeft, RefreshCcw } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { ArrowLeft, Package, RefreshCcw } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
@@ -118,6 +119,12 @@ export function CharacterDetailView({
               Manage Relationships
             </Button>
           )}
+          <Button asChild variant="outline">
+            <Link to={`/objects?characterId=${character.id}`}>
+              <Package className="h-4 w-4" aria-hidden="true" />
+              Objects
+            </Link>
+          </Button>
           <Button variant="ghost" onClick={onBackToList}>
             <ArrowLeft className="h-4 w-4" />
             Back to Characters

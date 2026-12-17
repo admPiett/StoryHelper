@@ -138,6 +138,13 @@ The UI will be available at `http://localhost:5173`.
 | GET    | `/api/series/{id}/calendars`               | The series' calendars (none or one for now) |
 | POST   | `/api/series/{id}/calendars`               | Create the series' calendar (409 if it has one): `{ "name", "yearSuffix", "months": [{ "name", "days" }], "weekdays": ["…"], "dayZero": { "year", "month", "day" }, "dayZeroWeekday": 0 }` |
 | GET/PUT/DELETE | `/api/calendars/{id}`              | Read, replace or delete a calendar. Deleting keeps every date, which shows as a day number again |
+| GET    | `/api/objects`                             | List objects by name (filters: `seriesId`, `bookId`, `chapterId`, `characterId`, `category`, `search`; paged with `page`, `size`) |
+| GET    | `/api/objects/{id}`                        | Get an object with its characters, books and chapters |
+| POST   | `/api/objects`                             | Create an object: `{ "seriesId", "name", "category", "description", "characters": [{ "characterId", "role", "notes" }], "bookIds": [], "chapterIds": [] }` |
+| PUT    | `/api/objects/{id}`                        | Replace an object; books and chapters already linked keep their role, key flag and notes |
+| DELETE | `/api/objects/{id}`                        | Delete an object and its links |
+| PUT/DELETE | `/api/chapters/{id}/objects/{objectId}` | Add or update (`{ "role", "important", "notes" }`), or remove, an object in a chapter. Adding also adds it to the chapter's book |
+| PUT/DELETE | `/api/books/{id}/objects/{objectId}`    | Add or update, or remove, an object in a book. Removing is refused while one of the book's chapters has it |
 
 ---
 
@@ -217,6 +224,14 @@ A series can have a **calendar** (`/series/{id}/calendar`) that shows day number
 - the date and weekday of day 0.
 
 A series has at most one calendar for now. Because dates are stored as day numbers rather than in a calendar, more calendars could be added later without changing any stored date.
+
+## Objects
+
+Objects are the things in a story: a ring, a sword, a ship, a horse. They're at `/objects`, from the sidebar, and from **Objects** buttons on series, book and character pages.
+
+- Each object belongs to one series and has one category: Weapon, Armor, Jewelry, Artifact, Tool, Document, Clothing, Vehicle, **Animal** or Other. Names are unique within a series.
+- Characters are tied to an object with a role (Owner, Carrier, Creator, Rider/handler, Other) and notes. An object can have many owners over time.
+- Objects appear in books and chapters, with a role (Appears, Used, Mentioned), notes and a key flag, on each chapter's and book's **Details** page. Key objects show on the overview. An object in a chapter is in its book too.
 
 ## Locations
 

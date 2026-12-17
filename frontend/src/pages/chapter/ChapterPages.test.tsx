@@ -31,6 +31,7 @@ const apiMock = vi.hoisted(() => ({
   characterApi: { getAll: vi.fn() },
   eventApi: { getAll: vi.fn() },
   locationApi: { getAll: vi.fn() },
+  objectApi: { getAll: vi.fn() },
 }))
 
 vi.mock('@/lib/api', () => ({ ...apiMock, extractApiError: (_: unknown, fallback: string) => fallback }))
@@ -64,6 +65,10 @@ const page: ChapterPage = {
     { id: 21, name: 'Weathertop', type: 'Battle', startDay: -18, timelineSeriesId: 1, role: 'FLASHBACK', important: false, notes: null },
   ],
   locations: [{ id: 30, name: 'Rivendell', type: 'Town', role: 'MAIN_SETTING', important: true, notes: 'The Last Homely House' }],
+  objects: [
+    { id: 40, name: 'Sting', category: 'WEAPON', role: 'USED', important: true, notes: 'Glows near orcs' },
+    { id: 41, name: 'Old map', category: 'DOCUMENT', role: 'MENTIONED', important: false, notes: null },
+  ],
   outline: { wordCount: 42, updatedAt: '2026-12-17T10:00:00', versionCount: 2 },
   text: { wordCount: 0, updatedAt: null, versionCount: 0 },
 }
@@ -104,6 +109,9 @@ describe('chapter pages', () => {
     expect(screen.getByText('Frodo is healed')).toBeInTheDocument()
     expect(screen.queryByText('Weathertop')).not.toBeInTheDocument()
     expect(screen.getByText('Rivendell')).toBeInTheDocument()
+    expect(screen.getByText('Sting')).toBeInTheDocument()
+    expect(screen.getByText('Used · Weapon')).toBeInTheDocument()
+    expect(screen.queryByText('Old map')).not.toBeInTheDocument()
 
     expect(screen.getByRole('link', { name: /Outline\s*42\s*words/ })).toHaveAttribute('href', '/chapter/5/outline')
     expect(screen.getByText('Not started')).toBeInTheDocument()
@@ -116,6 +124,7 @@ describe('chapter pages', () => {
     apiMock.characterApi.getAll.mockResolvedValue({ data: [] })
     apiMock.eventApi.getAll.mockResolvedValue({ data: { content: [] } })
     apiMock.locationApi.getAll.mockResolvedValue({ data: { content: [] } })
+    apiMock.objectApi.getAll.mockResolvedValue({ data: { content: [] } })
     apiMock.chapterPageApi.saveLink.mockResolvedValue({ data: page })
     renderAt('/chapter/5/details')
 

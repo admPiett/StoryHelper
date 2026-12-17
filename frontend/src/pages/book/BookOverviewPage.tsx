@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import { CalendarRange, ListOrdered, ListTree, MapPin, Pencil, Target, Trash2, Users } from 'lucide-react'
+import { CalendarRange, ListOrdered, ListTree, MapPin, Package, Pencil, Target, Trash2, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -31,7 +31,8 @@ import { EmptyText, HighlightCard, ProgressTile } from '@/components/chapter/Ove
 import type { BookPage } from '@/lib/api'
 import { bookApi, extractApiError } from '@/lib/api'
 import { buildCharacterDetailPath } from '@/lib/characterRoutes'
-import { CHARACTER_ROLES, EVENT_ROLES, LOCATION_ROLES, roleLabel } from '@/lib/chapterRoles'
+import { CHARACTER_ROLES, EVENT_ROLES, LOCATION_ROLES, OBJECT_ROLES, roleLabel } from '@/lib/chapterRoles'
+import { categoryLabel } from '@/lib/objects'
 import { useCalendars } from '@/hooks/useCalendars'
 import { formatDays } from '@/lib/calendar'
 import { bookPath, useBookPage } from '@/pages/book/bookContext'
@@ -53,6 +54,7 @@ export function BookOverviewPage() {
   const mainCharacters = page.characters.filter((character) => character.role === 'POV' || character.role === 'MAJOR')
   const keyEvents = page.events.filter((event) => event.important)
   const keyLocations = page.locations.filter((location) => location.important)
+  const keyObjects = page.objects.filter((object) => object.important)
   const chaptersStarted = page.chapters.filter((chapter) => chapter.textUpdatedAt).length
 
   const handleDelete = async () => {
@@ -164,6 +166,18 @@ export function BookOverviewPage() {
             title: location.name,
             meta: `${roleLabel(LOCATION_ROLES, location.role)} · ${location.type}`,
             notes: location.notes,
+          }))}
+        />
+        <HighlightCard
+          title="Key objects"
+          icon={<Package className="h-4 w-4" aria-hidden="true" />}
+          empty="No key objects yet."
+          detailsPath={bookPath(book.id, 'details')}
+          items={keyObjects.map((object) => ({
+            key: object.id,
+            title: <Link to={`/objects?object=${object.id}`} className="hover:underline">{object.name}</Link>,
+            meta: `${roleLabel(OBJECT_ROLES, object.role)} · ${categoryLabel(object.category)}`,
+            notes: object.notes,
           }))}
         />
       </div>

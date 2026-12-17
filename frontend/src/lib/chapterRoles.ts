@@ -1,4 +1,4 @@
-import type { ChapterCharacterRole, ChapterEventRole, ChapterLocationRole } from '@/lib/api'
+import type { ChapterCharacterRole, ChapterEventRole, ChapterLocationRole, ChapterObjectRole } from '@/lib/api'
 
 export interface RoleOption<T extends string> {
   value: T
@@ -23,6 +23,12 @@ export const EVENT_ROLES: RoleOption<ChapterEventRole>[] = [
 export const LOCATION_ROLES: RoleOption<ChapterLocationRole>[] = [
   { value: 'MAIN_SETTING', label: 'Main setting' },
   { value: 'SETTING', label: 'Setting' },
+  { value: 'MENTIONED', label: 'Mentioned' },
+]
+
+export const OBJECT_ROLES: RoleOption<ChapterObjectRole>[] = [
+  { value: 'APPEARS', label: 'Appears' },
+  { value: 'USED', label: 'Used' },
   { value: 'MENTIONED', label: 'Mentioned' },
 ]
 

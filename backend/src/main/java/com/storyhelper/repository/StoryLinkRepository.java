@@ -6,7 +6,7 @@ import org.springframework.stereotype.Repository;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-/** Reads and writes the links from a chapter or book to characters, events and locations, with their role and notes. */
+/** Reads and writes the links from a chapter or book to characters, events, locations and objects, and from an object to characters, with their role and notes. */
 @Repository
 @RequiredArgsConstructor
 public class StoryLinkRepository {
@@ -28,6 +28,44 @@ public class StoryLinkRepository {
                         Boolean.TRUE.equals(row.get("important", Boolean.class)),
                         row.get("notes", String.class)))
                 .all();
+    }
+
+    /** The other side of the link: the parents a target is linked to, e.g. the chapters an object is in. */
+    public Flux<Row> findByTarget(StoryLink link, Long targetId) {
+        String important = link.hasImportant() ? "important" : "FALSE AS important";
+        return databaseClient
+                .sql("SELECT " + link.parentColumn() + " AS parent_id, role, notes, " + important
+                        + " FROM " + link.table() + " WHERE " + link.column() + " = :targetId")
+                .bind("targetId", targetId)
+                .map(row -> new Row(
+                        row.get("parent_id", Long.class),
+                        row.get("role", String.class),
+                        Boolean.TRUE.equals(row.get("important", Boolean.class)),
+                        row.get("notes", String.class)))
+                .all();
+    }
+
+    /** How many links each target has, for many targets at once, e.g. how many chapters each object is in. */
+    public Mono<java.util.Map<Long, Integer>> countByTargets(StoryLink link, java.util.Collection<Long> targetIds) {
+        return countBy(link, link.column(), targetIds);
+    }
+
+    /** How many links each parent has, for many parents at once. */
+    public Mono<java.util.Map<Long, Integer>> countByParents(StoryLink link, java.util.Collection<Long> parentIds) {
+        return countBy(link, link.parentColumn(), parentIds);
+    }
+
+    private Mono<java.util.Map<Long, Integer>> countBy(StoryLink link, String column, java.util.Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return Mono.just(java.util.Map.of());
+        }
+        return databaseClient
+                .sql("SELECT " + column + " AS id, COUNT(*) AS n FROM " + link.table()
+                        + " WHERE " + column + " IN (:ids) GROUP BY " + column)
+                .bind("ids", ids)
+                .map(row -> java.util.Map.entry(row.get("id", Long.class), row.get("n", Long.class).intValue()))
+                .all()
+                .collectMap(java.util.Map.Entry::getKey, java.util.Map.Entry::getValue);
     }
 
     /** (parent id, target id) pairs with the given role across many parents, e.g. every chapter's POV characters. */

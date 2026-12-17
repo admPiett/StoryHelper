@@ -15,8 +15,8 @@ import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
 /**
- * The book pages: overview, details and chapters ({@code /page}) and links to characters, events and
- * locations. The outline is served by {@link DocumentController}.
+ * The book pages: overview, details and chapters ({@code /page}) and links to characters, events,
+ * locations and objects. The outline is served by {@link DocumentController}.
  */
 @RestController
 @RequestMapping("/api/books/{bookId}")
@@ -66,5 +66,16 @@ public class BookPageController {
     @DeleteMapping("/locations/{locationId}")
     public Mono<BookPageResponse> removeLocation(@PathVariable Long bookId, @PathVariable Long locationId) {
         return pageService.removeLocation(bookId, locationId);
+    }
+
+    @PutMapping("/objects/{objectId}")
+    public Mono<BookPageResponse> saveObject(@PathVariable Long bookId, @PathVariable Long objectId,
+                                             @RequestBody(required = false) ChapterLinkRequest request) {
+        return pageService.saveObject(bookId, objectId, request == null ? NO_DETAILS : request);
+    }
+
+    @DeleteMapping("/objects/{objectId}")
+    public Mono<BookPageResponse> removeObject(@PathVariable Long bookId, @PathVariable Long objectId) {
+        return pageService.removeObject(bookId, objectId);
     }
 }

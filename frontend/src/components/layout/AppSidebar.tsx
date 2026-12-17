@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Library,
   MapPinned,
+  Package,
   PanelLeftClose,
   PanelLeftOpen,
   Users,
@@ -34,6 +35,7 @@ const SECTIONS: Section[] = [
   { to: '/characters', label: 'Characters', icon: Users },
   { to: '/locations', label: 'Locations', icon: MapPinned },
   { to: '/events', label: 'Events', icon: CalendarRange },
+  { to: '/objects', label: 'Objects', icon: Package },
 ]
 
 const itemBase =

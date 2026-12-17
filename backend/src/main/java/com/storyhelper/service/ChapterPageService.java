@@ -10,6 +10,7 @@ import com.storyhelper.dto.DocumentSummary;
 import com.storyhelper.dto.StoryLinkDtos.CharacterLink;
 import com.storyhelper.dto.StoryLinkDtos.EventLink;
 import com.storyhelper.dto.StoryLinkDtos.LocationLink;
+import com.storyhelper.dto.StoryLinkDtos.ObjectLink;
 import com.storyhelper.model.Book;
 import com.storyhelper.model.Chapter;
 import com.storyhelper.model.DocumentKind;
@@ -23,6 +24,8 @@ import com.storyhelper.repository.EventRepository;
 import com.storyhelper.repository.LocationRepository;
 import com.storyhelper.repository.SeriesRepository;
 import com.storyhelper.repository.StoryLink;
+import com.storyhelper.repository.StoryLinkRepository;
+import com.storyhelper.repository.StoryObjectRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -37,7 +40,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * The chapter pages: the chapter in its book, and how characters, events and locations feature in it.
+ * The chapter pages: the chapter in its book, and how characters, events, locations and objects feature in it.
  * Linking an event to a chapter also links it to the chapter's book and series, as event links require.
  */
 @Service
@@ -50,6 +53,8 @@ public class ChapterPageService {
     private final CharacterRepository characterRepository;
     private final EventRepository eventRepository;
     private final LocationRepository locationRepository;
+    private final StoryObjectRepository objectRepository;
+    private final StoryLinkRepository linkRepository;
     private final EventLinkRepository eventLinkRepository;
     private final StoryLinkService linkService;
     private final StoryDocumentService documentService;
@@ -60,14 +65,21 @@ public class ChapterPageService {
                 .flatMap(book -> Mono.zip(
                         seriesRepository.findById(book.getSeriesId()),
                         chapterRepository.findByBookIdOrderByOrderNumber(book.getId()).collectList(),
-                        linkService.characters(StoryLink.CHAPTER_CHARACTER, chapterId),
-                        linkService.events(StoryLink.CHAPTER_EVENT, chapterId),
-                        linkService.locations(StoryLink.CHAPTER_LOCATION, chapterId),
+                        Mono.zip(
+                                linkService.characters(StoryLink.CHAPTER_CHARACTER, chapterId),
+                                linkService.events(StoryLink.CHAPTER_EVENT, chapterId),
+                                linkService.locations(StoryLink.CHAPTER_LOCATION, chapterId),
+                                linkService.objects(StoryLink.CHAPTER_OBJECT, chapterId))
+                                .map(l -> new Links(l.getT1(), l.getT2(), l.getT3(), l.getT4())),
                         documentService.summary(DocumentOwner.CHAPTER, chapterId, DocumentKind.OUTLINE),
                         documentService.summary(DocumentOwner.CHAPTER, chapterId, DocumentKind.TEXT),
                         storyDayService.dayZeroChapterId(book.getSeriesId()).defaultIfEmpty(-1L))
-                        .map(t -> toResponse(chapter, book, t.getT1(), t.getT2(), t.getT3(), t.getT4(), t.getT5(),
-                                t.getT6(), t.getT7(), chapterId.equals(t.getT8())))));
+                        .map(t -> toResponse(chapter, book, t.getT1(), t.getT2(), t.getT3(),
+                                t.getT4(), t.getT5(), chapterId.equals(t.getT6())))));
+    }
+
+    private record Links(List<CharacterLink> characters, List<EventLink> events, List<LocationLink> locations,
+                         List<ObjectLink> objects) {
     }
 
     /** Marks the chapter as a prelude or not and sets its days; see {@link StoryDayService}. */
@@ -123,6 +135,31 @@ public class ChapterPageService {
         });
     }
 
+    /** The object must be in the chapter's series; it joins the chapter's book too. */
+    @Transactional
+    public Mono<ChapterPageResponse> saveObject(Long chapterId, Long objectId, ChapterLinkRequest request) {
+        return Mono.defer(() -> {
+            StoryLinkService.Details details = StoryLinkService.details(StoryLink.CHAPTER_OBJECT, request);
+            return findChapter(chapterId)
+                    .flatMap(chapter -> Mono.zip(
+                            bookRepository.findById(chapter.getBookId()),
+                            objectRepository.findById(objectId).switchIfEmpty(notFound("Object", objectId))))
+                    .flatMap(t -> {
+                        Book book = t.getT1();
+                        if (!Objects.equals(book.getSeriesId(), t.getT2().getSeriesId())) {
+                            return badRequest("\"" + t.getT2().getName() + "\" belongs to a different series");
+                        }
+                        return linkRepository.exists(StoryLink.BOOK_OBJECT, book.getId(), objectId)
+                                .flatMap(linked -> linked
+                                        ? Mono.<Void>empty()
+                                        : linkService.save(StoryLink.BOOK_OBJECT, book.getId(), objectId,
+                                                StoryLinkService.details(StoryLink.BOOK_OBJECT, null)));
+                    })
+                    .then(Mono.defer(() -> linkService.save(StoryLink.CHAPTER_OBJECT, chapterId, objectId, details)))
+                    .then(Mono.defer(() -> getPage(chapterId)));
+        });
+    }
+
     /** Unlinks; for an event only the chapter link goes, its book and series links stay. */
     @Transactional
     public Mono<ChapterPageResponse> removeLink(Long chapterId, StoryLink link, Long targetId) {
@@ -134,8 +171,7 @@ public class ChapterPageService {
     // --- Helpers ---
 
     private static ChapterPageResponse toResponse(Chapter chapter, Book book, Series series, List<Chapter> siblings,
-                                                  List<CharacterLink> characters, List<EventLink> events,
-                                                  List<LocationLink> locations, DocumentSummary outline, DocumentSummary text,
+                                                  Links links, DocumentSummary outline, DocumentSummary text,
                                                   boolean dayZero) {
         Map<Integer, Chapter> byOrder = siblings.stream()
                 .collect(Collectors.toMap(Chapter::getOrderNumber, Function.identity(), (a, b) -> a));
@@ -148,7 +184,7 @@ public class ChapterPageService {
                 siblings.size(),
                 ref(byOrder.get(chapter.getOrderNumber() - 1)),
                 ref(byOrder.get(chapter.getOrderNumber() + 1)),
-                characters, events, locations, outline, text);
+                links.characters(), links.events(), links.locations(), links.objects(), outline, text);
     }
 
     private static ChapterRef ref(Chapter chapter) {

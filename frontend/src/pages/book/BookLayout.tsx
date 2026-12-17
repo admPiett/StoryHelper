@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router-dom'
-import { BookOpen, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, FileText, LayoutList, ListOrdered, ListTree, MapPinned } from 'lucide-react'
+import { BookOpen, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, FileText, LayoutList, ListOrdered, ListTree, MapPinned, Package } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { BookPage, BookRef } from '@/lib/api'
 import { bookPageApi, extractApiError } from '@/lib/api'
@@ -99,6 +99,11 @@ export function BookLayout() {
               <Button asChild variant="outline" size="sm">
                 <Link to={`/events?bookId=${book.id}`}>
                   <CalendarRange className="mr-1 h-4 w-4" aria-hidden="true" /> Events
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <Link to={`/objects?bookId=${book.id}`}>
+                  <Package className="mr-1 h-4 w-4" aria-hidden="true" /> Objects
                 </Link>
               </Button>
               <Button asChild variant="outline" size="sm" className="mr-2">

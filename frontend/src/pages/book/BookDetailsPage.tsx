@@ -13,6 +13,7 @@ const DESCRIPTIONS = {
   characters: 'Who is in the book, and how big a part each plays. Edit a character or their relationships on their own page.',
   events: 'What happens in the book, is remembered, or is set up for later books. Mark key events to show them on the overview.',
   locations: 'Where the book takes place, and places that come up. Mark key locations to show them on the overview.',
+  objects: "Things and animals in the book. An object stays here while one of the book's chapters has it. Mark key objects to show them on the overview.",
 }
 
 /** The book's characters, events and locations, and how each features in it. */
@@ -46,6 +47,7 @@ export function BookDetailsPage() {
         characters={page.characters}
         events={page.events}
         locations={page.locations}
+        objects={page.objects}
         descriptions={DESCRIPTIONS}
         onSave={async (kind, id, request) => setPage((await bookPageApi.saveLink(bookId, kind, id, request)).data)}
         onRemove={async (kind, id) => setPage((await bookPageApi.removeLink(bookId, kind, id)).data)}

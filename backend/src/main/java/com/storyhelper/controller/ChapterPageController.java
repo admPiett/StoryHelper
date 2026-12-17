@@ -17,7 +17,7 @@ import reactor.core.publisher.Mono;
 
 
 /**
- * The chapter pages: overview and details ({@code /page}) and links to characters, events and locations.
+ * The chapter pages: overview and details ({@code /page}) and links to characters, events, locations and objects.
  * The outline and text are served by {@link DocumentController}.
  */
 @RestController
@@ -78,5 +78,16 @@ public class ChapterPageController {
     @DeleteMapping("/locations/{locationId}")
     public Mono<ChapterPageResponse> removeLocation(@PathVariable Long chapterId, @PathVariable Long locationId) {
         return pageService.removeLink(chapterId, StoryLink.CHAPTER_LOCATION, locationId);
+    }
+
+    @PutMapping("/objects/{objectId}")
+    public Mono<ChapterPageResponse> saveObject(@PathVariable Long chapterId, @PathVariable Long objectId,
+                                                @RequestBody(required = false) ChapterLinkRequest request) {
+        return pageService.saveObject(chapterId, objectId, request == null ? NO_DETAILS : request);
+    }
+
+    @DeleteMapping("/objects/{objectId}")
+    public Mono<ChapterPageResponse> removeObject(@PathVariable Long chapterId, @PathVariable Long objectId) {
+        return pageService.removeLink(chapterId, StoryLink.CHAPTER_OBJECT, objectId);
     }
 }
