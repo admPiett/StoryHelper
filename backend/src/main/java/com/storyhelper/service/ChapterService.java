@@ -27,6 +27,7 @@ public class ChapterService {
     private final ChapterRepository chapterRepository;
     private final BookRepository bookRepository;
     private final MentionService mentionService;
+    private final StoryDayService storyDayService;
 
     /**
      * Create a new chapter. The order number may be anything from 1 to (chapter count + 1);
@@ -47,7 +48,9 @@ public class ChapterService {
                     return shift(bookId, orderNumber, Integer.MAX_VALUE, 1)
                             .then(saveChapter(bookId, title, description, orderNumber));
                 })
-                .flatMap(this::syncMentions);
+                .flatMap(this::syncMentions)
+                // A new first chapter becomes day 0.
+                .flatMap(saved -> storyDayService.rebaseForBook(bookId).then(chapterRepository.findById(saved.getId())));
     }
 
     private Mono<Chapter> saveChapter(Long bookId, String title, String description, Integer orderNumber) {
@@ -111,7 +114,11 @@ public class ChapterService {
                     existing.setUpdatedAt(LocalDateTime.now());
                     return chapterRepository.save(existing);
                 }))
-                .flatMap(this::syncMentions);
+                .flatMap(this::syncMentions)
+                // Moving a chapter can change which one is day 0.
+                .flatMap(saved -> from == orderNumber
+                        ? Mono.just(saved)
+                        : storyDayService.rebaseForBook(bookId).then(chapterRepository.findById(saved.getId())));
     }
 
     /**
@@ -136,7 +143,8 @@ public class ChapterService {
     public Mono<Void> deleteChapter(Long chapterId) {
         return findChapterOrNotFound(chapterId)
                 .flatMap(chapter -> chapterRepository.deleteById(chapterId)
-                        .then(shift(chapter.getBookId(), chapter.getOrderNumber() + 1, Integer.MAX_VALUE, -1)));
+                        .then(shift(chapter.getBookId(), chapter.getOrderNumber() + 1, Integer.MAX_VALUE, -1))
+                        .then(storyDayService.rebaseForBook(chapter.getBookId())));
     }
 
     /**

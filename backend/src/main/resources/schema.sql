@@ -330,3 +330,52 @@ CREATE TABLE IF NOT EXISTS book_versions (
     CONSTRAINT uk_book_versions UNIQUE (book_id, kind, version_number),
     CONSTRAINT ck_book_versions_kind CHECK (kind IN ('OUTLINE'))
 );
+
+
+-- -----------------------------------------------------------------------
+-- Feature 008: story dates
+-- -----------------------------------------------------------------------
+
+-- Dates are day numbers on the series' timeline. Day 0 is the start of the first chapter that
+-- isn't a prelude; earlier days are negative. events.start_date/end_date are no longer used.
+ALTER TABLE chapters ADD COLUMN IF NOT EXISTS is_prelude BOOLEAN DEFAULT FALSE NOT NULL;
+ALTER TABLE chapters ADD COLUMN IF NOT EXISTS start_day INT;
+ALTER TABLE chapters ADD COLUMN IF NOT EXISTS end_day INT;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS start_day INT;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS end_day INT;
+-- Whose timeline an event's days are counted on: one of the series it's linked to.
+ALTER TABLE events ADD COLUMN IF NOT EXISTS timeline_series_id BIGINT;
+
+-- A custom calendar for reading a series' day numbers as dates. One per series for now; the
+-- table allows more later, since dates are stored as days rather than in any one calendar.
+CREATE TABLE IF NOT EXISTS calendars (
+    id                BIGINT AUTO_INCREMENT PRIMARY KEY,
+    series_id         BIGINT NOT NULL,
+    name              VARCHAR(100) NOT NULL,
+    year_suffix       VARCHAR(20),
+    day_zero_year     INT NOT NULL,
+    day_zero_month    INT NOT NULL,
+    day_zero_day      INT NOT NULL,
+    day_zero_weekday  INT NOT NULL,
+    created_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_calendars_series FOREIGN KEY (series_id) REFERENCES series(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS calendar_months (
+    calendar_id  BIGINT NOT NULL,
+    position     INT NOT NULL,
+    name         VARCHAR(50) NOT NULL,
+    days         INT NOT NULL,
+    PRIMARY KEY (calendar_id, position),
+    CONSTRAINT fk_calendar_months_calendar FOREIGN KEY (calendar_id) REFERENCES calendars(id) ON DELETE CASCADE,
+    CONSTRAINT ck_calendar_months_days CHECK (days > 0)
+);
+
+CREATE TABLE IF NOT EXISTS calendar_weekdays (
+    calendar_id  BIGINT NOT NULL,
+    position     INT NOT NULL,
+    name         VARCHAR(50) NOT NULL,
+    PRIMARY KEY (calendar_id, position),
+    CONSTRAINT fk_calendar_weekdays_calendar FOREIGN KEY (calendar_id) REFERENCES calendars(id) ON DELETE CASCADE
+);

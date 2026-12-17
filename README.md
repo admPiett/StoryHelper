@@ -86,7 +86,8 @@ The UI will be available at `http://localhost:5173`.
 | POST   | `/api/chapters`                            | Create chapter |
 | PUT    | `/api/chapters/{id}`                       | Update chapter (title, description, `purpose`, position) |
 | DELETE | `/api/chapters/{id}`                       | Delete chapter, with its outline, text and versions |
-| GET    | `/api/chapters/{id}/page`                  | Chapter page data: chapter, book, series, previous/next chapter, linked characters/events/locations with their role and notes, and outline/text summaries |
+| GET    | `/api/chapters/{id}/page`                  | Chapter page data: chapter (with `prelude`, `startDay`, `endDay` and `dayZero`), book, series, previous/next chapter, linked characters/events/locations with their role and notes, and outline/text summaries |
+| PUT    | `/api/chapters/{id}/timing`                | When the chapter happens: `{ "prelude": false, "startDay": 3, "endDay": 4 }` (replaces all three). See [Dates](#dates) |
 | PUT    | `/api/chapters/{id}/characters/{characterId}` | Link or update a character: `{ "role": "POV", "notes": "…" }` (roles `POV`, `MAJOR`, `MINOR`, `MENTIONED`) |
 | PUT    | `/api/chapters/{id}/events/{eventId}`      | Link or update an event: `{ "role": "FLASHBACK", "important": true, "notes": "…" }` (roles `OCCURS`, `FLASHBACK`, `REFERENCED`, `FORESHADOWED`). Also links the event to the chapter's book and series |
 | PUT    | `/api/chapters/{id}/locations/{locationId}` | Link or update a location: `{ "role": "MAIN_SETTING", "important": true }` (roles `MAIN_SETTING`, `SETTING`, `MENTIONED`) |
@@ -129,11 +130,14 @@ The UI will be available at `http://localhost:5173`.
 | DELETE | `/api/locations/{id}/books/{bookId}`       | Remove location from book |
 | GET    | `/api/events`                              | List events in timeline order (filters: `seriesId`, `bookId`, `chapterId`, `characterId`, `locationId`, `type`, `search`; paged with `page`, `size`) |
 | GET    | `/api/events/{id}`                         | Get event detail with links and relationships |
-| POST   | `/api/events`                              | Create event, including its series/book/chapter/character/location links |
+| POST   | `/api/events`                              | Create event, including its series/book/chapter/character/location links. Optional `startDay`/`endDay` are on the timeline of `timelineSeriesId`, a linked series (may be left out when only one is linked) |
 | PUT    | `/api/events/{id}`                         | Update event; the link lists replace the current links |
 | DELETE | `/api/events/{id}`                         | Delete event (soft delete; removes its links and relationships) |
 | POST   | `/api/events/{id}/relationships`           | Relate to another event: `{ "kind": "CAUSED_BY", "targetEventId": 2 }` |
 | DELETE | `/api/events/relationships/{relationshipId}` | Remove a relationship |
+| GET    | `/api/series/{id}/calendars`               | The series' calendars (none or one for now) |
+| POST   | `/api/series/{id}/calendars`               | Create the series' calendar (409 if it has one): `{ "name", "yearSuffix", "months": [{ "name", "days" }], "weekdays": ["…"], "dayZero": { "year", "month", "day" }, "dayZeroWeekday": 0 }` |
+| GET/PUT/DELETE | `/api/calendars/{id}`              | Read, replace or delete a calendar. Deleting keeps every date, which shows as a day number again |
 
 ---
 
@@ -196,6 +200,23 @@ Edit rules:
 Relationships are directional. To model "Aragorn married to Arwen" and "Arwen married to Aragorn", add two separate relationship entries — one from each character's perspective.
 
 ---
+
+## Dates
+
+Every date is a **day number** on its series' timeline:
+
+- **Day 0** is the start of the series' first chapter that isn't a **prelude** (books in order, then chapters). Earlier days, such as a prologue set years before, are negative.
+- When that chapter changes, because chapters or books are added, moved or deleted, or a prelude is ticked, the series is renumbered so the new first chapter is day 0. Every chapter, event and calendar moves with it, so dates read in the calendar stay the same.
+- An event's days are on the timeline of one of the series it's linked to.
+
+A series can have a **calendar** (`/series/{id}/calendar`) that shows day numbers as dates. It has:
+
+- a week, given as named weekdays;
+- months with their lengths (every year has the same months; there are no leap years);
+- an optional year label, such as "TA";
+- the date and weekday of day 0.
+
+A series has at most one calendar for now. Because dates are stored as day numbers rather than in a calendar, more calendars could be added later without changing any stored date.
 
 ## Locations
 

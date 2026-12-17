@@ -16,7 +16,6 @@ import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -97,7 +96,7 @@ public class EventRelationshipService {
                     List<Timeline.Entry> entries = new ArrayList<>();
                     for (Event event : loaded.getT1()) {
                         Event current = changedEvent != null && event.getId().equals(changedEvent.getId()) ? changedEvent : event;
-                        entries.add(new Timeline.Entry(current.getId(), current.getName(), current.getStartDate(), current.getEndDate()));
+                        entries.add(new Timeline.Entry(current.getId(), current.getName(), current.getStartDay(), current.getEndDay()));
                     }
                     List<EventRelationship> links = new ArrayList<>(loaded.getT2());
                     if (addedRelationship != null) {
@@ -156,15 +155,16 @@ public class EventRelationshipService {
                             .relatedEvent(EventSummary.builder()
                                     .id(other.getId())
                                     .name(other.getName())
-                                    .startDate(other.getStartDate())
-                                    .endDate(other.getEndDate())
+                                    .startDay(other.getStartDay())
+                                    .endDay(other.getEndDay())
+                                    .timelineSeriesId(other.getTimelineSeriesId())
                                     .type(other.getType())
                                     .build())
                             .build();
                 })
                 .filter(java.util.Objects::nonNull)
                 .sorted(Comparator.comparing((RelationshipDetail d) -> d.getKind().ordinal())
-                        .thenComparing(d -> d.getRelatedEvent().getStartDate(), Comparator.nullsLast(LocalDate::compareTo))
+                        .thenComparing(d -> d.getRelatedEvent().getStartDay(), Comparator.nullsLast(Integer::compareTo))
                         .thenComparing(d -> d.getRelatedEvent().getId()))
                 .toList();
     }

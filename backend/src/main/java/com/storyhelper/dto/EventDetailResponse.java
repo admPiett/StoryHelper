@@ -6,7 +6,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -19,8 +18,9 @@ public class EventDetailResponse {
     private Long id;
     private String name;
     private String description;
-    private LocalDate startDate;
-    private LocalDate endDate;
+    private Integer startDay;
+    private Integer endDay;
+    private Long timelineSeriesId;
     private String type;
     private List<LinkSummary> associatedSeries;
     private List<LinkSummary> associatedBooks;
@@ -40,8 +40,9 @@ public class EventDetailResponse {
     public static class EventSummary {
         private Long id;
         private String name;
-        private LocalDate startDate;
-        private LocalDate endDate;
+        private Integer startDay;
+        private Integer endDay;
+        private Long timelineSeriesId;
         private String type;
     }
 

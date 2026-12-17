@@ -36,6 +36,7 @@ public record BookPageResponse(
 
     /** A chapter as listed on its book's Chapters page. Null textUpdatedAt means no text yet. */
     public record ChapterSummary(Long id, String title, String description, String purpose, Integer orderNumber,
+                                 boolean prelude, Integer startDay, Integer endDay, boolean dayZero,
                                  int textWords, LocalDateTime textUpdatedAt, int outlineWords,
                                  List<String> povCharacters) {
     }

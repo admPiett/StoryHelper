@@ -8,7 +8,6 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -31,11 +30,16 @@ public class Event {
     @Column("description")
     private String description;
 
-    @Column("start_date")
-    private LocalDate startDate;
+    /** Day numbers on the timeline of {@link #timelineSeriesId}; both optional. */
+    @Column("start_day")
+    private Integer startDay;
 
-    @Column("end_date")
-    private LocalDate endDate;
+    @Column("end_day")
+    private Integer endDay;
+
+    /** The series whose timeline the days are counted on: one the event is linked to. */
+    @Column("timeline_series_id")
+    private Long timelineSeriesId;
 
     @Column("type")
     private String type;

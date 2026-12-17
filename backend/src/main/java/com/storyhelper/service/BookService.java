@@ -28,6 +28,7 @@ public class BookService {
     private final BookRepository bookRepository;
     private final SeriesRepository seriesRepository;
     private final MentionService mentionService;
+    private final StoryDayService storyDayService;
 
     /**
      * Create a new book in an existing series or auto-create a stand-alone series.
@@ -136,7 +137,9 @@ public class BookService {
                     existing.setUpdatedAt(LocalDateTime.now());
                     return bookRepository.save(existing);
                 }))
-                .flatMap(this::syncMentions);
+                .flatMap(this::syncMentions)
+                // Moving a book can change which chapter is day 0.
+                .flatMap(saved -> from == orderNumber ? Mono.just(saved) : storyDayService.rebase(seriesId).thenReturn(saved));
     }
 
     /**
@@ -161,7 +164,8 @@ public class BookService {
     public Mono<Void> deleteBook(Long bookId) {
         return findBookOrNotFound(bookId)
                 .flatMap(book -> bookRepository.deleteById(bookId)
-                        .then(shift(book.getSeriesId(), book.getOrderNumber() + 1, Integer.MAX_VALUE, -1)));
+                        .then(shift(book.getSeriesId(), book.getOrderNumber() + 1, Integer.MAX_VALUE, -1))
+                        .then(storyDayService.rebase(book.getSeriesId())));
     }
 
     /**

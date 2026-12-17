@@ -66,12 +66,15 @@ public class BookPageService {
     private final StoryLinkService linkService;
     private final StoryDocumentService documentService;
     private final DocumentStore documentStore;
+    private final StoryDayService storyDayService;
 
     public Mono<BookPageResponse> getPage(Long bookId) {
         return findBook(bookId).flatMap(book -> Mono.zip(
                         seriesRepository.findById(book.getSeriesId()),
                         bookRepository.findBySeriesIdOrderByOrderNumber(book.getSeriesId()).collectList(),
-                        chapterRepository.findByBookIdOrderByOrderNumber(bookId).collectList().flatMap(this::chapterSummaries),
+                        storyDayService.dayZeroChapterId(book.getSeriesId()).defaultIfEmpty(-1L)
+                                .flatMap(dayZero -> chapterRepository.findByBookIdOrderByOrderNumber(bookId).collectList()
+                                        .flatMap(chapters -> chapterSummaries(chapters, dayZero))),
                         linkService.characters(StoryLink.BOOK_CHARACTER, bookId),
                         linkService.events(StoryLink.BOOK_EVENT, bookId),
                         linkService.locations(StoryLink.BOOK_LOCATION, bookId),
@@ -94,7 +97,7 @@ public class BookPageService {
     }
 
     /** Each chapter with its text and outline word counts and POV characters, in a few queries for the whole book. */
-    private Mono<List<ChapterSummary>> chapterSummaries(List<Chapter> chapters) {
+    private Mono<List<ChapterSummary>> chapterSummaries(List<Chapter> chapters, Long dayZeroChapterId) {
         List<Long> ids = chapters.stream().map(Chapter::getId).toList();
         Mono<Map<Long, Map<DocumentKind, DocumentStore.DraftSummary>>> drafts = documentStore
                 .findDraftSummaries(DocumentOwner.CHAPTER, ids)
@@ -121,7 +124,8 @@ public class BookPageService {
             DocumentStore.DraftSummary text = docs.get(DocumentKind.TEXT);
             DocumentStore.DraftSummary outline = docs.get(DocumentKind.OUTLINE);
             return new ChapterSummary(chapter.getId(), chapter.getTitle(), chapter.getDescription(), chapter.getPurpose(),
-                    chapter.getOrderNumber(),
+                    chapter.getOrderNumber(), Boolean.TRUE.equals(chapter.getIsPrelude()), chapter.getStartDay(),
+                    chapter.getEndDay(), chapter.getId().equals(dayZeroChapterId),
                     text == null ? 0 : text.wordCount(),
                     text == null ? null : text.updatedAt(),
                     outline == null ? 0 : outline.wordCount(),

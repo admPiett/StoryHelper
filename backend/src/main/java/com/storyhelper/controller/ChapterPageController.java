@@ -35,6 +35,16 @@ public class ChapterPageController {
         return pageService.getPage(chapterId);
     }
 
+    /** When the chapter happens: { "prelude": false, "startDay": 3, "endDay": 4 }. Replaces all three. */
+    @PutMapping("/timing")
+    public Mono<ChapterPageResponse> saveTiming(@PathVariable Long chapterId, @RequestBody(required = false) ChapterTimingRequest request) {
+        ChapterTimingRequest timing = request == null ? new ChapterTimingRequest(false, null, null) : request;
+        return pageService.saveTiming(chapterId, Boolean.TRUE.equals(timing.prelude()), timing.startDay(), timing.endDay());
+    }
+
+    public record ChapterTimingRequest(Boolean prelude, Integer startDay, Integer endDay) {
+    }
+
     // --- Links (PUT adds or updates; each returns the whole page) ---
 
     @PutMapping("/characters/{characterId}")

@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EventForm } from '@/components/EventForm'
+import { clearCalendarCache } from '@/hooks/useCalendars'
 
 const apiMock = vi.hoisted(() => ({
   seriesApi: { getAll: vi.fn() },
@@ -9,6 +10,7 @@ const apiMock = vi.hoisted(() => ({
   locationApi: { getAll: vi.fn() },
   bookApi: { getBySeriesId: vi.fn() },
   chapterApi: { getByBookId: vi.fn() },
+  calendarApi: { getForSeries: vi.fn() },
 }))
 
 vi.mock('@/lib/api', () => apiMock)
@@ -16,6 +18,8 @@ vi.mock('@/lib/api', () => apiMock)
 describe('EventForm', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    clearCalendarCache()
+    apiMock.calendarApi.getForSeries.mockResolvedValue({ data: [] })
     apiMock.seriesApi.getAll.mockResolvedValue({
       data: [{ seriesId: 1, title: 'The Lord of the Rings', bookCount: 1, nextStep: 'BOOK_SELECT' }],
     })
@@ -27,18 +31,59 @@ describe('EventForm', () => {
     apiMock.chapterApi.getByBookId.mockResolvedValue({ data: [{ id: 3, bookId: 2, title: "Helm's Deep", orderNumber: 7 }] })
   })
 
-  it('rejects an end date before the start date', async () => {
+  it('needs a series before it takes days, and rejects an end before the start', async () => {
     const user = userEvent.setup()
     const onSubmit = vi.fn()
     render(<EventForm onSubmit={onSubmit} onCancel={vi.fn()} />)
 
+    expect(screen.getByLabelText('Start day number')).toBeDisabled()
+    await user.click(await screen.findByLabelText('The Lord of the Rings'))
     await user.type(screen.getByLabelText('Name'), 'Backwards')
-    await user.type(screen.getByLabelText(/Start date/), '3019-03-04')
-    await user.type(screen.getByLabelText(/End date/), '3019-03-03')
+    await user.type(screen.getByLabelText('Start day number'), '5')
+    await user.type(screen.getByLabelText('End day number'), '3')
     await user.click(screen.getByRole('button', { name: 'Create Event' }))
 
-    expect(screen.getByRole('alert')).toHaveTextContent("End date can't be before the start date")
+    expect(screen.getByRole('alert')).toHaveTextContent("The end can't be before the start")
     expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it("picks days as dates in the series' calendar", async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn()
+    apiMock.calendarApi.getForSeries.mockResolvedValue({
+      data: [
+        {
+          id: 4,
+          seriesId: 1,
+          name: 'Shire Reckoning',
+          yearSuffix: 'SR',
+          months: [
+            { name: 'Afteryule', days: 30 },
+            { name: 'Solmath', days: 30 },
+          ],
+          weekdays: ['Sterday', 'Sunday', 'Monday'],
+          dayZero: { year: 1418, month: 1, day: 1 },
+          dayZeroWeekday: 0,
+          daysPerYear: 60,
+        },
+      ],
+    })
+    render(
+      <EventForm
+        defaultLinks={{ seriesIds: [1], bookIds: [], chapterIds: [], characterIds: [], locationIds: [] }}
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+      />,
+    )
+
+    await user.type(screen.getByLabelText('Name'), 'Party')
+    await user.selectOptions(await screen.findByLabelText('Start month'), 'Solmath')
+    await user.selectOptions(screen.getByLabelText('Start day of the month'), '22')
+    await user.type(screen.getByLabelText('Start year'), '1418')
+    expect(screen.getByText('Sterday · day 51')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Create Event' }))
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ startDay: 51, endDay: undefined, timelineSeriesId: 1 }))
   })
 
   it('reveals books under a ticked series and chapters under a ticked book, and submits the links', async () => {
@@ -54,14 +99,15 @@ describe('EventForm', () => {
     await user.click(within(screen.getByRole('group', { name: 'Locations' })).getByLabelText(/Hornburg/))
 
     await user.type(screen.getByLabelText('Name'), 'Battle of the Hornburg')
-    await user.type(screen.getByLabelText(/Start date/), '3019-03-03')
+    await user.type(screen.getByLabelText('Start day number'), '12')
     await user.click(screen.getByRole('button', { name: 'Create Event' }))
 
     expect(onSubmit).toHaveBeenCalledWith({
       name: 'Battle of the Hornburg',
       type: 'Misc',
-      startDate: '3019-03-03',
-      endDate: undefined,
+      startDay: 12,
+      endDay: undefined,
+      timelineSeriesId: 1,
       description: undefined,
       seriesIds: [1],
       bookIds: [2],
@@ -91,7 +137,7 @@ describe('EventForm', () => {
     await user.click(screen.getByRole('button', { name: 'Create Event' }))
 
     expect(onSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({ startDate: undefined, endDate: undefined, seriesIds: [], bookIds: [], chapterIds: [] }),
+      expect.objectContaining({ startDay: undefined, endDay: undefined, seriesIds: [], bookIds: [], chapterIds: [] }),
     )
   })
 })

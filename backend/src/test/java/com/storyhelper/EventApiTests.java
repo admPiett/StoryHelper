@@ -18,8 +18,8 @@ class EventApiTests {
 
     @Test
     void createReadRelateAndDeleteOverHttp() {
-        Long first = createEvent("Sauron returns", "Beginning", "3000-01-01");
-        Long second = createEvent("War of the Ring", "War", "3018-01-01");
+        Long first = createEvent("Sauron returns", "Beginning", -30);
+        Long second = createEvent("War of the Ring", "War", 0);
 
         webTestClient.post().uri("/api/events/{id}/relationships", second)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -34,7 +34,7 @@ class EventApiTests {
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
-                .jsonPath("$.startDate").isEqualTo("3000-01-01")
+                .jsonPath("$.startDay").isEqualTo(-30)
                 .jsonPath("$.relationships[0].kind").isEqualTo("CAUSES");
 
         webTestClient.delete().uri("/api/events/{id}", first).exchange().expectStatus().isNoContent();
@@ -58,23 +58,23 @@ class EventApiTests {
     void serviceErrorsComeBackWithTheirReason() {
         webTestClient.post().uri("/api/events")
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("name", "Backwards", "type", "War", "startDate", "2000-05-01", "endDate", "2000-04-01"))
+                .bodyValue(Map.of("name", "Backwards", "type", "War", "startDay", 5, "endDay", 4))
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody()
-                .jsonPath("$.message").isEqualTo("End date can't be before the start date");
+                .jsonPath("$.message").isEqualTo("The end day can't be before the start day");
     }
 
     @Test
     void anUndatedEventCanBePlacedWithBeforeAndAfter() {
-        Long dated = createEvent("Coronation", "Beginning", "3019-05-01");
+        Long dated = createEvent("Coronation", "Beginning", 120);
         Long undated = createEvent("Secret council", "Misc", null);
 
         webTestClient.get().uri("/api/events/{id}", undated)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
-                .jsonPath("$.startDate").doesNotExist();
+                .jsonPath("$.startDay").doesNotExist();
 
         webTestClient.post().uri("/api/events/{id}/relationships", undated)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -98,14 +98,28 @@ class EventApiTests {
                 .expectBody().jsonPath("$.message").isEqualTo("That would create a loop of Before/After relationships");
     }
 
-    private Long createEvent(String name, String type, String startDate) {
+    /** A dated event is put on the timeline of a new series. */
+    private Long createEvent(String name, String type, Integer startDay) {
         Map<String, Object> body = new java.util.HashMap<>(Map.of("name", name, "type", type));
-        if (startDate != null) {
-            body.put("startDate", startDate);
+        if (startDay != null) {
+            body.put("startDay", startDay);
+            body.put("seriesIds", java.util.List.of(createSeries()));
         }
         return ((Number) webTestClient.post().uri("/api/events")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body)
+                .exchange()
+                .expectStatus().isCreated()
+                .expectBody(Map.class)
+                .returnResult()
+                .getResponseBody()
+                .get("id")).longValue();
+    }
+
+    private Long createSeries() {
+        return ((Number) webTestClient.post().uri("/api/series")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("title", "Event API series " + java.util.UUID.randomUUID()))
                 .exchange()
                 .expectStatus().isCreated()
                 .expectBody(Map.class)

@@ -21,7 +21,7 @@ const war: StoryEventDetail = {
   id: 1,
   name: 'War of the Ring',
   type: 'War',
-  startDate: '3018-06-01',
+  startDay: 18,
   associatedSeries: [],
   associatedBooks: [],
   associatedChapters: [],
@@ -32,7 +32,7 @@ const war: StoryEventDetail = {
       relationshipId: 50,
       kind: 'CAUSED_BY',
       label: 'Caused by',
-      relatedEvent: { id: 2, name: 'Sauron returns', type: 'Beginning', startDate: '2951-01-01' },
+      relatedEvent: { id: 2, name: 'Sauron returns', type: 'Beginning', startDay: -49 },
     },
   ],
   isDeleted: false,
@@ -46,8 +46,8 @@ describe('EventRelationshipManager', () => {
     apiMock.eventApi.getAll.mockResolvedValue({
       data: {
         content: [
-          { id: 1, name: 'War of the Ring', type: 'War', startDate: '3018-06-01' },
-          { id: 3, name: "Battle of Helm's Deep", type: 'Battle', startDate: '3019-03-03' },
+          { id: 1, name: 'War of the Ring', type: 'War', startDay: 18 },
+          { id: 3, name: "Battle of Helm's Deep", type: 'Battle', startDay: 19 },
         ],
       },
     })

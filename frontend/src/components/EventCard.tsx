@@ -3,7 +3,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import type { StoryEvent } from '@/lib/api'
-import { formatEventDates } from '@/lib/events'
+import { useCalendar } from '@/hooks/useCalendars'
+import { formatDays } from '@/lib/calendar'
 import { cn } from '@/lib/utils'
 
 interface EventCardProps {
@@ -15,6 +16,7 @@ interface EventCardProps {
 }
 
 export function EventCard({ event, isSelected, onView, onEdit, onDelete }: EventCardProps) {
+  const calendar = useCalendar(event.timelineSeriesId)
   const counts = [
     event.characterIds.length > 0 && `${event.characterIds.length} character${event.characterIds.length === 1 ? '' : 's'}`,
     event.locationIds.length > 0 && `${event.locationIds.length} location${event.locationIds.length === 1 ? '' : 's'}`,
@@ -33,7 +35,7 @@ export function EventCard({ event, isSelected, onView, onEdit, onDelete }: Event
             </div>
             <div className="min-w-0">
               <CardTitle className="truncate text-base leading-tight">{event.name}</CardTitle>
-              <p className="text-xs text-muted-foreground">{formatEventDates(event.startDate, event.endDate)}</p>
+              <p className="text-xs text-muted-foreground">{formatDays(calendar, event.startDay, event.endDay)}</p>
             </div>
           </div>
           <Badge variant="secondary" className="shrink-0">

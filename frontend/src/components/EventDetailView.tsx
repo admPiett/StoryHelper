@@ -6,7 +6,8 @@ import { Separator } from '@/components/ui/separator'
 import { EventRelationshipManager } from '@/components/EventRelationshipManager'
 import type { StoryEventDetail, StoryEventLink } from '@/lib/api'
 import { buildCharacterDetailPath } from '@/lib/characterRoutes'
-import { formatEventDates } from '@/lib/events'
+import { useCalendar } from '@/hooks/useCalendars'
+import { formatDays } from '@/lib/calendar'
 import { cn } from '@/lib/utils'
 
 interface EventDetailViewProps {
@@ -17,6 +18,7 @@ interface EventDetailViewProps {
 }
 
 export function EventDetailView({ event, onEdit, onRelationshipsChanged, onOpenEvent }: EventDetailViewProps) {
+  const calendar = useCalendar(event?.timelineSeriesId)
   if (!event) {
     return (
       <section className="rounded-xl border bg-card p-6 shadow-sm">
@@ -35,7 +37,7 @@ export function EventDetailView({ event, onEdit, onRelationshipsChanged, onOpenE
           <h2 className="text-2xl font-semibold tracking-tight">{event.name}</h2>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <Badge variant="secondary">{event.type}</Badge>
-            <span>{formatEventDates(event.startDate, event.endDate)}</span>
+            <span>{formatDays(calendar, event.startDay, event.endDay)}</span>
           </div>
         </div>
         <Button variant="outline" size="sm" onClick={() => onEdit(event)}>

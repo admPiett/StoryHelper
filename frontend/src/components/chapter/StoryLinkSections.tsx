@@ -13,7 +13,8 @@ import { characterApi, eventApi, locationApi } from '@/lib/api'
 import { buildCharacterDetailPath } from '@/lib/characterRoutes'
 import { buildCharacterDisplayName } from '@/lib/characters'
 import { CHARACTER_ROLES, EVENT_ROLES, LOCATION_ROLES } from '@/lib/chapterRoles'
-import { formatEventDates } from '@/lib/events'
+import { useCalendars } from '@/hooks/useCalendars'
+import { formatDays } from '@/lib/calendar'
 
 interface StoryLinkSectionsProps {
   /** "chapter" or "book". */
@@ -43,6 +44,7 @@ export function StoryLinkSections({
   characterActions,
   characterCandidatesVersion,
 }: StoryLinkSectionsProps) {
+  const calendarFor = useCalendars([seriesId, ...events.map((event) => event.timelineSeriesId)])
   const loadCharacters = useCallback(async (): Promise<LinkCandidate[]> => {
     // Characters belong to one series, so only this series' characters can be linked.
     const { data } = await characterApi.getAll(undefined, seriesId)
@@ -60,7 +62,8 @@ export function StoryLinkSections({
     return data.content.map((event) => ({
       id: event.id,
       name: event.name,
-      meta: formatEventDates(event.startDate, event.endDate),
+      // Day numbers here: the choices are loaded once, before calendars may have loaded.
+      meta: formatDays(null, event.startDay, event.endDay),
       inSeries: event.seriesIds.includes(seriesId),
     }))
   }, [seriesId])
@@ -113,7 +116,7 @@ export function StoryLinkSections({
         items={events.map((event) => ({
           id: event.id,
           name: event.name,
-          meta: `${event.type} · ${formatEventDates(event.startDate, event.endDate)}`,
+          meta: `${event.type} · ${formatDays(calendarFor(event.timelineSeriesId), event.startDay, event.endDay)}`,
           href: `/events?event=${event.id}`,
           role: event.role,
           important: event.important,

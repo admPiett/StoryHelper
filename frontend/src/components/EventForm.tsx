@@ -1,11 +1,14 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { EventLinksPicker, type EventLinks } from '@/components/EventLinksPicker'
-import type { StoryEventDetail, StoryEventRequest, StoryEventType } from '@/lib/api'
+import { StoryDayInput } from '@/components/dates/StoryDayInput'
+import { useCalendar } from '@/hooks/useCalendars'
+import type { SeriesNavigationInfo, StoryEventDetail, StoryEventRequest, StoryEventType } from '@/lib/api'
+import { seriesApi } from '@/lib/api'
 import { EVENT_TYPES } from '@/lib/events'
 
 const NO_LINKS: EventLinks = { seriesIds: [], bookIds: [], chapterIds: [], characterIds: [], locationIds: [] }
@@ -33,11 +36,37 @@ function linksOf(event: StoryEventDetail): EventLinks {
 export function EventForm({ event, defaultLinks = NO_LINKS, isLoading, onSubmit, onCancel }: EventFormProps) {
   const [name, setName] = useState(event?.name ?? '')
   const [type, setType] = useState<StoryEventType>(event?.type ?? 'Misc')
-  const [startDate, setStartDate] = useState(event?.startDate ?? '')
-  const [endDate, setEndDate] = useState(event?.endDate ?? '')
+  const [startDay, setStartDay] = useState<number | null>(event?.startDay ?? null)
+  const [endDay, setEndDay] = useState<number | null>(event?.endDay ?? null)
+  const [chosenTimeline, setChosenTimeline] = useState<number | null>(event?.timelineSeriesId ?? null)
+  const [seriesNames, setSeriesNames] = useState<Record<number, string>>({})
   const [description, setDescription] = useState(event?.description ?? '')
   const [links, setLinks] = useState<EventLinks>(event ? linksOf(event) : defaultLinks)
   const [error, setError] = useState<string | null>(null)
+
+  // Days are counted on one linked series' timeline: the chosen one, or the only one.
+  const timelineSeriesId =
+    chosenTimeline !== null && links.seriesIds.includes(chosenTimeline)
+      ? chosenTimeline
+      : links.seriesIds.length === 1
+        ? links.seriesIds[0]
+        : null
+  const calendar = useCalendar(timelineSeriesId)
+  const needsTimelineChoice = links.seriesIds.length > 1
+
+  useEffect(() => {
+    if (!needsTimelineChoice) return
+    let cancelled = false
+    Promise.resolve()
+      .then(() => seriesApi.getAll())
+      .then(({ data }) => {
+        if (!cancelled) setSeriesNames(Object.fromEntries(data.map((series: SeriesNavigationInfo) => [series.seriesId, series.title])))
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [needsTimelineChoice])
 
   const handleSubmit = async (formEvent: React.FormEvent<HTMLFormElement>) => {
     formEvent.preventDefault()
@@ -45,9 +74,17 @@ export function EventForm({ event, defaultLinks = NO_LINKS, isLoading, onSubmit,
       setError('Name is required')
       return
     }
-    // ISO dates (YYYY-MM-DD) compare correctly as strings.
-    if (startDate && endDate && endDate < startDate) {
-      setError("End date can't be before the start date")
+    const dated = startDay !== null || endDay !== null
+    if (startDay !== null && endDay !== null && endDay < startDay) {
+      setError("The end can't be before the start")
+      return
+    }
+    if (dated && links.seriesIds.length === 0) {
+      setError('Link the event to a series to give it dates: days are counted on a series’ timeline')
+      return
+    }
+    if (dated && timelineSeriesId === null) {
+      setError('Choose which series’ timeline the dates are on')
       return
     }
 
@@ -55,8 +92,9 @@ export function EventForm({ event, defaultLinks = NO_LINKS, isLoading, onSubmit,
     await onSubmit({
       name: name.trim(),
       type,
-      startDate: startDate || undefined,
-      endDate: endDate || undefined,
+      startDay: startDay ?? undefined,
+      endDay: endDay ?? undefined,
+      timelineSeriesId: timelineSeriesId ?? undefined,
       description: description.trim() || undefined,
       ...links,
     })
@@ -74,45 +112,52 @@ export function EventForm({ event, defaultLinks = NO_LINKS, isLoading, onSubmit,
         />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="space-y-1">
-          <Label htmlFor="event-type">Type</Label>
-          <Select value={type} onValueChange={(value: StoryEventType) => setType(value)}>
-            <SelectTrigger id="event-type">
-              <SelectValue placeholder="Select type" />
-            </SelectTrigger>
-            <SelectContent>
-              {EVENT_TYPES.map((eventType) => (
-                <SelectItem key={eventType} value={eventType}>
-                  {eventType}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor="event-start">
-            Start date <span className="font-normal text-muted-foreground">(optional)</span>
-          </Label>
-          <Input id="event-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor="event-end">
-            End date <span className="font-normal text-muted-foreground">(optional)</span>
-          </Label>
-          <Input
-            id="event-end"
-            type="date"
-            value={endDate}
-            min={startDate || undefined}
-            onChange={(e) => setEndDate(e.target.value)}
-          />
-        </div>
-        <p className="text-xs text-muted-foreground sm:col-span-3">
-          Don't know when it happened? Leave the dates blank and place it with Before, After or At the same time as
-          relationships once it's saved.
-        </p>
+      <div className="space-y-1 sm:w-1/3">
+        <Label htmlFor="event-type">Type</Label>
+        <Select value={type} onValueChange={(value: StoryEventType) => setType(value)}>
+          <SelectTrigger id="event-type">
+            <SelectValue placeholder="Select type" />
+          </SelectTrigger>
+          <SelectContent>
+            {EVENT_TYPES.map((eventType) => (
+              <SelectItem key={eventType} value={eventType}>
+                {eventType}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
+
+      <fieldset className="space-y-3 rounded-md border p-3">
+        <legend className="px-1 text-sm font-medium">When</legend>
+        {needsTimelineChoice && (
+          <div className="space-y-1">
+            <Label htmlFor="event-timeline">Counted on the timeline of</Label>
+            <select
+              id="event-timeline"
+              className="h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm"
+              value={timelineSeriesId ?? ''}
+              onChange={(e) => setChosenTimeline(e.target.value ? Number(e.target.value) : null)}
+            >
+              <option value="">Choose a series</option>
+              {links.seriesIds.map((id) => (
+                <option key={id} value={id}>
+                  {seriesNames[id] ?? `Series ${id}`}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <StoryDayInput label="Start" value={startDay} onChange={setStartDay} calendar={calendar} disabled={links.seriesIds.length === 0} />
+          <StoryDayInput label="End" value={endDay} onChange={setEndDay} calendar={calendar} disabled={links.seriesIds.length === 0} />
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {links.seriesIds.length === 0
+            ? 'Link the event to a series below to give it dates: days are counted from day 0, its first chapter that isn’t a prelude.'
+            : "Days count from day 0, the first chapter that isn't a prelude. Don't know when it happened? Leave the dates blank and place it with Before, After or At the same time as relationships once it's saved."}
+        </p>
+      </fieldset>
 
       <div className="space-y-1">
         <Label htmlFor="event-description">Description</Label>

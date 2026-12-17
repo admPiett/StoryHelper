@@ -58,7 +58,8 @@ class EventServiceTests {
                 .build()).block();
 
         assertThat(event.getName()).isEqualTo("Battle of the Hornburg");
-        assertThat(event.getEndDate()).isEqualTo(LocalDate.parse("3019-03-04"));
+        assertThat(event.getEndDay()).isEqualTo(day("3019-03-04"));
+        assertThat(event.getTimelineSeriesId()).isEqualTo(f.seriesId);
         assertThat(event.getAssociatedSeries()).extracting(LinkSummary::getId).containsExactly(f.seriesId);
         assertThat(event.getAssociatedBooks()).extracting(LinkSummary::getId, LinkSummary::getParentId)
                 .containsExactly(tuple(f.bookId, f.seriesId));
@@ -80,7 +81,7 @@ class EventServiceTests {
 
         assertThat(updated.getName()).isEqualTo("Final");
         assertThat(updated.getType()).isEqualTo("War");
-        assertThat(updated.getAssociatedSeries()).isEmpty();
+        assertThat(updated.getAssociatedSeries()).extracting(LinkSummary::getId).containsExactly(timelineSeries());
         assertThat(updated.getCharacters()).isEmpty();
         assertThat(updated.getLocations()).extracting(LinkSummary::getId).containsExactly(f.locationId);
     }
@@ -88,7 +89,7 @@ class EventServiceTests {
     @Test
     void rejectsAnEndDateBeforeTheStartDate() {
         expectStatus(eventService.createEvent(request("Backwards", "War", "2000-05-01", "2000-04-30").build()),
-                HttpStatus.BAD_REQUEST, "End date can't be before the start date");
+                HttpStatus.BAD_REQUEST, "The end day can't be before the start day");
     }
 
     @Test
@@ -169,8 +170,8 @@ class EventServiceTests {
     void anEventNeedsNoDates() {
         Long id = create(request("Undated " + UUID.randomUUID(), "Misc", null, null).build());
         var detail = eventService.getEventDetail(id).block();
-        assertThat(detail.getStartDate()).isNull();
-        assertThat(detail.getEndDate()).isNull();
+        assertThat(detail.getStartDay()).isNull();
+        assertThat(detail.getEndDay()).isNull();
     }
 
     @Test
@@ -208,7 +209,7 @@ class EventServiceTests {
                 HttpStatus.BAD_REQUEST, "starts later");
         relate(late, EventRelationKind.BEFORE, undated);
         expectStatus(relationshipService.addRelationship(undated, rel(EventRelationKind.BEFORE, early)),
-                HttpStatus.BAD_REQUEST, "\"Late\" (2000-01-01) would have to come before \"Early\"");
+                HttpStatus.BAD_REQUEST, "\"Late\" (day " + day("2000-01-01") + ") would have to come before \"Early\"");
         // A loop of undated events.
         relate(undated, EventRelationKind.BEFORE, other);
         expectStatus(relationshipService.addRelationship(other, rel(EventRelationKind.BEFORE, undated)),
@@ -231,11 +232,11 @@ class EventServiceTests {
 
         expectStatus(eventService.updateEvent(first, request("First", "Misc", "2002-01-01", null).build()),
                 HttpStatus.BAD_REQUEST, "starts later");
-        assertThat(eventService.getEventDetail(first).block().getStartDate()).isEqualTo(LocalDate.parse("2000-01-01"));
+        assertThat(eventService.getEventDetail(first).block().getStartDay()).isEqualTo(day("2000-01-01"));
 
         // Dropping the dates is always fine.
         eventService.updateEvent(second, request("Second", "Misc", null, null).build()).block();
-        assertThat(eventService.getEventDetail(second).block().getStartDate()).isNull();
+        assertThat(eventService.getEventDetail(second).block().getStartDay()).isNull();
     }
 
     // --- Relationships ---
@@ -358,12 +359,31 @@ class EventServiceTests {
         return new Fixture(seriesId, bookId, chapterId, characterId, locationId);
     }
 
-    private static EventRequest.EventRequestBuilder request(String name, String type, String start, String end) {
-        return EventRequest.builder()
+    /** Dates in the tests are written as ISO dates for readability and stored as day numbers. */
+    private static Integer day(String isoDate) {
+        return isoDate == null ? null : Math.toIntExact(LocalDate.parse(isoDate).toEpochDay());
+    }
+
+    /** Dated events need a series whose timeline their days are on; tests can name their own. */
+    private EventRequest.EventRequestBuilder request(String name, String type, String start, String end) {
+        EventRequest.EventRequestBuilder builder = EventRequest.builder()
                 .name(name)
                 .type(type)
-                .startDate(start == null ? null : LocalDate.parse(start))
-                .endDate(end == null ? null : LocalDate.parse(end));
+                .startDay(day(start))
+                .endDay(day(end));
+        if (start != null || end != null) {
+            builder.seriesIds(List.of(timelineSeries()));
+        }
+        return builder;
+    }
+
+    private Long timelineSeriesId;
+
+    private Long timelineSeries() {
+        if (timelineSeriesId == null) {
+            timelineSeriesId = fixture().seriesId;
+        }
+        return timelineSeriesId;
     }
 
     private Long create(EventRequest request) {

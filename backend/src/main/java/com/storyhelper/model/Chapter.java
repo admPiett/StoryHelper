@@ -33,6 +33,17 @@ public class Chapter {
     @Column("order_number")
     private Integer orderNumber;
 
+    /** A prelude comes before day 0 in story time; day 0 is the first chapter that isn't one. */
+    @Column("is_prelude")
+    private Boolean isPrelude = false;
+
+    /** Day numbers on the series' timeline (see StoryDayService); both optional. */
+    @Column("start_day")
+    private Integer startDay;
+
+    @Column("end_day")
+    private Integer endDay;
+
     @Column("created_at")
     private LocalDateTime createdAt;
 

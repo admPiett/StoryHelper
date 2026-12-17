@@ -7,7 +7,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.time.LocalDate;
 import java.util.List;
 
 /**
@@ -27,10 +26,16 @@ public class EventRequest {
     @Size(max = 5000, message = "Description must be at most 5000 characters")
     private String description;
 
-    /** Optional, like endDate: an undated event is placed by its Before/After relationships. */
-    private LocalDate startDate;
+    /**
+     * Optional, like endDay: an undated event is placed by its Before/After relationships. Days count
+     * from day 0, the first chapter that isn't a prelude, on the timeline of timelineSeriesId.
+     */
+    private Integer startDay;
 
-    private LocalDate endDate;
+    private Integer endDay;
+
+    /** Whose timeline the days are on; must be a linked series. May be left out when only one is linked. */
+    private Long timelineSeriesId;
 
     @NotBlank(message = "Type is required")
     private String type;

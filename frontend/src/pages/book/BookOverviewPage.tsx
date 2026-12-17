@@ -32,12 +32,14 @@ import type { BookPage } from '@/lib/api'
 import { bookApi, extractApiError } from '@/lib/api'
 import { buildCharacterDetailPath } from '@/lib/characterRoutes'
 import { CHARACTER_ROLES, EVENT_ROLES, LOCATION_ROLES, roleLabel } from '@/lib/chapterRoles'
-import { formatEventDates } from '@/lib/events'
+import { useCalendars } from '@/hooks/useCalendars'
+import { formatDays } from '@/lib/calendar'
 import { bookPath, useBookPage } from '@/pages/book/bookContext'
 
 /** At a glance: what the book is and is for, who carries it, what matters in it, and how far along it is. */
 export function BookOverviewPage() {
   const { page, reload } = useBookPage()
+  const calendarFor = useCalendars(page.events.map((event) => event.timelineSeriesId))
   const navigate = useNavigate()
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -148,7 +150,7 @@ export function BookOverviewPage() {
           items={keyEvents.map((event) => ({
             key: event.id,
             title: <Link to={`/events?event=${event.id}`} className="hover:underline">{event.name}</Link>,
-            meta: `${roleLabel(EVENT_ROLES, event.role)} · ${formatEventDates(event.startDate, event.endDate)}`,
+            meta: `${roleLabel(EVENT_ROLES, event.role)} · ${formatDays(calendarFor(event.timelineSeriesId), event.startDay, event.endDay)}`,
             notes: event.notes,
           }))}
         />

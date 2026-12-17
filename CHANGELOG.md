@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-17 - Story Dates and Calendars (Feature 008)
+
+### Added
+- Relative dates: every date is a day number, with day 0 at the series' first chapter that isn't a prelude. Earlier days are negative.
+- Chapters can be marked as a **prelude** and given a start and end day, from a new **When** card on the chapter overview. The book's Chapters page shows each chapter's days.
+- Custom calendars per series at `/series/{id}/calendar`: weekday names, months with their lengths, a year label, and the date and weekday of day 0. Start from an Earth-style template or from scratch. Days then show as dates ("Treeday 3 Thaw 100 SR · Day 12") and can be entered either as dates or as day numbers.
+- Calendar buttons on the series and book pages.
+
+### Changed
+- **Event dates are now day numbers** on the timeline of one of the event's linked series (chosen in the form when it has more than one). An event needs a series link before it can be dated. The old real-world `start_date`/`end_date` columns are left in the database but no longer used, and existing values are not converted.
+- Adding, moving or deleting chapters or books, or marking a prelude, renumbers the series' days when the first non-prelude chapter changes, keeping day 0 on it. Calendar dates stay the same.
+- Database schema (Postgres + H2): `is_prelude`, `start_day`, `end_day` on `chapters`; `start_day`, `end_day`, `timeline_series_id` on `events`; new `calendars`, `calendar_months` and `calendar_weekdays`.
+
+### Validation
+- Backend: `mvn test` PASS (96 tests, 0 failures).
+- Frontend: `tsc` PASS, `vitest` PASS (21 files, 55 tests), `vite build` PASS, ESLint shows only the 5 existing problems.
+- Vitest must be run from a path with an upper-case drive letter (`C:\...`). From `c:\...` every test file fails with "Cannot read properties of undefined (reading 'config')".
+
 ## 2026-12-17 - Book Pages (Feature 007)
 
 ### Added

@@ -16,11 +16,12 @@ const apiMock = vi.hoisted(() => ({
 
 vi.mock('@/lib/api', () => ({ ...apiMock, extractApiError: () => 'error' }))
 
-const listItem = (id: number, name: string, startDate: string) => ({
+const listItem = (id: number, name: string, startDay: number) => ({
   id,
   name,
   type: 'Battle',
-  startDate,
+  startDay,
+  timelineSeriesId: 1,
   seriesIds: [1],
   bookIds: [2],
   chapterIds: [],
@@ -36,13 +37,13 @@ describe('EventPage', () => {
     apiMock.bookApi.getById.mockResolvedValue({ data: { id: 2, seriesId: 1, title: 'The Two Towers', orderNumber: 2 } })
     apiMock.eventApi.getAll.mockResolvedValue({
       data: {
-        content: [listItem(10, 'Battle of the Hornburg', '3019-03-03'), listItem(11, 'Ents march', '3019-03-02')],
+        content: [listItem(10, 'Battle of the Hornburg', 3), listItem(11, 'Ents march', 2)],
         hasNext: false,
       },
     })
     apiMock.eventApi.getById.mockImplementation(async (id: number) => ({
       data: {
-        ...listItem(id, id === 10 ? 'Battle of the Hornburg' : 'Ents march', '3019-03-03'),
+        ...listItem(id, id === 10 ? 'Battle of the Hornburg' : 'Ents march', 3),
         associatedSeries: [{ id: 1, title: 'The Lord of the Rings' }],
         associatedBooks: [{ id: 2, title: 'The Two Towers', parentId: 1 }],
         associatedChapters: [],

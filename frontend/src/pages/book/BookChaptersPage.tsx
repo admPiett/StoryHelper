@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import { ArrowDown, ArrowUp, Eye, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Clock, Eye, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -18,7 +18,10 @@ import {
 import { ChapterForm } from '@/components/ChapterForm'
 import { CharacterMentionInput } from '@/components/CharacterMentionInput'
 import { MentionText } from '@/components/MentionText'
-import type { BookChapterSummary, ChapterRequest } from '@/lib/api'
+import { Badge } from '@/components/ui/badge'
+import { useCalendar } from '@/hooks/useCalendars'
+import type { BookChapterSummary, ChapterRequest, StoryCalendar } from '@/lib/api'
+import { formatDays } from '@/lib/calendar'
 import { chapterApi, extractApiError } from '@/lib/api'
 import { formatTimestamp } from '@/lib/format'
 import { chapterPath } from '@/pages/chapter/chapterContext'
@@ -28,6 +31,7 @@ import { useBookPage } from '@/pages/book/bookContext'
 export function BookChaptersPage() {
   const { page, reload } = useBookPage()
   const navigate = useNavigate()
+  const calendar = useCalendar(page.series.id)
   const bookId = page.book.id
   const [creating, setCreating] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -129,6 +133,7 @@ export function BookChaptersPage() {
             <ChapterRow
               key={chapter.id}
               chapter={chapter}
+              calendar={calendar ?? null}
               first={index === 0}
               last={index === page.chapters.length - 1}
               moving={moving === chapter.id}
@@ -180,6 +185,7 @@ export function BookChaptersPage() {
 
 function ChapterRow({
   chapter,
+  calendar,
   first,
   last,
   moving,
@@ -188,6 +194,7 @@ function ChapterRow({
   onDelete,
 }: {
   chapter: BookChapterSummary
+  calendar: StoryCalendar | null
   first: boolean
   last: boolean
   moving: boolean
@@ -238,6 +245,13 @@ function ChapterRow({
               </h3>
               <ChapterStats chapter={chapter} />
             </div>
+            {(chapter.prelude || chapter.startDay != null) && (
+              <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                {chapter.prelude && <Badge variant="secondary" className="px-1.5 py-0 text-[11px]">Prelude</Badge>}
+                {chapter.startDay != null && <span>{formatDays(calendar, chapter.startDay, chapter.endDay)}</span>}
+              </p>
+            )}
             {chapter.povCharacters.length > 0 && (
               <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
                 <Eye className="h-3.5 w-3.5" aria-hidden="true" />

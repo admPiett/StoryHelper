@@ -6,6 +6,7 @@ import { SeriesSelectionPage } from '@/pages/SeriesSelectionPage'
 import { SeriesRoutePage } from '@/pages/SeriesRoutePage'
 import { LocationPage } from '@/pages/LocationPage'
 import { EventPage } from '@/pages/EventPage'
+import { CalendarPage } from '@/pages/CalendarPage'
 import { BookLayout } from '@/pages/book/BookLayout'
 import { BookOverviewPage } from '@/pages/book/BookOverviewPage'
 import { BookDetailsPage } from '@/pages/book/BookDetailsPage'
@@ -24,6 +25,7 @@ function App() {
         <Route element={<AppLayout />}>
           <Route path="/" element={<SeriesSelectionPage />} />
           <Route path="/series/:seriesId" element={<SeriesRoutePage />} />
+          <Route path="/series/:seriesId/calendar" element={<CalendarPage />} />
           <Route path="/book/:bookId" element={<BookLayout />}>
             <Route index element={<BookOverviewPage />} />
             <Route path="details" element={<BookDetailsPage />} />

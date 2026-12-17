@@ -24,8 +24,13 @@ public record ChapterPageResponse(
         DocumentSummary outline,
         DocumentSummary text) {
 
+    /**
+     * dayZero marks the series' first chapter that isn't a prelude, which always starts on day 0;
+     * startDay and endDay are day numbers on the series' timeline.
+     */
     public record ChapterInfo(Long id, Long bookId, String title, String description, String purpose,
-                              Integer orderNumber, LocalDateTime createdAt, LocalDateTime updatedAt) {
+                              Integer orderNumber, boolean prelude, Integer startDay, Integer endDay, boolean dayZero,
+                              LocalDateTime createdAt, LocalDateTime updatedAt) {
     }
 
     public record BookInfo(Long id, String title, Integer orderNumber, Long seriesId) {

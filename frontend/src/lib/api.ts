@@ -166,9 +166,13 @@ export type StoryEventRelationKind =
 export interface StoryEventSummary {
   id: number
   name: string
-  /** 'YYYY-MM-DD'. Both dates are optional; undated events are placed by Before/After relationships. */
-  startDate?: string | null
-  endDate?: string | null
+  /**
+   * Day numbers on the timeline of timelineSeriesId (day 0 is its first chapter that isn't a prelude).
+   * Both are optional; undated events are placed by Before/After relationships.
+   */
+  startDay?: number | null
+  endDay?: number | null
+  timelineSeriesId?: number | null
   type: StoryEventType
 }
 
@@ -213,8 +217,10 @@ export interface StoryEventDetail extends StoryEventSummary {
 export interface StoryEventRequest {
   name: string
   description?: string
-  startDate?: string
-  endDate?: string
+  startDay?: number
+  endDay?: number
+  /** Whose timeline the days are on; needed when the event is linked to more than one series. */
+  timelineSeriesId?: number
   type: StoryEventType
   seriesIds: number[]
   bookIds: number[]
@@ -300,8 +306,9 @@ export interface ChapterEventLink {
   id: number
   name: string
   type: StoryEventType
-  startDate?: string | null
-  endDate?: string | null
+  startDay?: number | null
+  endDay?: number | null
+  timelineSeriesId?: number | null
   role: ChapterEventRole
   important: boolean
   notes?: string | null
@@ -323,8 +330,16 @@ export interface ChapterDocumentSummary {
   versionCount: number
 }
 
+/** When a chapter happens. dayZero marks the series' first chapter that isn't a prelude: it is day 0. */
+export interface ChapterTiming {
+  prelude: boolean
+  startDay?: number | null
+  endDay?: number | null
+  dayZero: boolean
+}
+
 export interface ChapterPage {
-  chapter: Chapter & { createdAt: string; updatedAt: string }
+  chapter: Chapter & ChapterTiming & { createdAt: string; updatedAt: string }
   book: { id: number; title: string; orderNumber: number; seriesId: number }
   series: { id: number; title: string }
   chapterCount: number
@@ -379,7 +394,7 @@ export interface BookRef {
 }
 
 /** A chapter as its book's Chapters page lists it. textUpdatedAt is null until there's text. */
-export interface BookChapterSummary {
+export interface BookChapterSummary extends ChapterTiming {
   id: number
   title: string
   description?: string | null
@@ -496,6 +511,8 @@ export const bookApi = {
 
 export const chapterPageApi = {
   getPage: (chapterId: number) => api.get<ChapterPage>(`/chapters/${chapterId}/page`),
+  saveTiming: (chapterId: number, data: { prelude: boolean; startDay?: number | null; endDay?: number | null }) =>
+    api.put<ChapterPage>(`/chapters/${chapterId}/timing`, data),
   saveLink: (chapterId: number, kind: LinkKind, targetId: number, data: ChapterLinkRequest) =>
     api.put<ChapterPage>(`/chapters/${chapterId}/${kind}/${targetId}`, data),
   removeLink: (chapterId: number, kind: LinkKind, targetId: number) =>
@@ -525,6 +542,54 @@ export const bookPageApi = {
     api.put<BookPage>(`/books/${bookId}/${kind}/${targetId}`, data),
   removeLink: (bookId: number, kind: LinkKind, targetId: number) =>
     api.delete<BookPage>(`/books/${bookId}/${kind}/${targetId}`),
+}
+
+// --- Calendars ---
+
+export interface CalendarMonth {
+  name: string
+  days: number
+}
+
+/** A date in a custom calendar; month and day count from 1. */
+export interface CalendarDate {
+  year: number
+  month: number
+  day: number
+}
+
+/**
+ * A series' own calendar for reading its day numbers as dates. Every year has the same months; the
+ * week is the list of weekday names. dayZero is the date of day 0, and dayZeroWeekday the index into
+ * weekdays of the day of the week it falls on.
+ */
+export interface StoryCalendar {
+  id: number
+  seriesId: number
+  name: string
+  yearSuffix?: string | null
+  months: CalendarMonth[]
+  weekdays: string[]
+  dayZero: CalendarDate
+  dayZeroWeekday: number
+  daysPerYear: number
+}
+
+export interface StoryCalendarRequest {
+  name: string
+  yearSuffix?: string
+  months: CalendarMonth[]
+  weekdays: string[]
+  dayZero: CalendarDate
+  dayZeroWeekday: number
+}
+
+/** A series has at most one calendar for now; the list leaves room for more. */
+export const calendarApi = {
+  getForSeries: (seriesId: number) => api.get<StoryCalendar[]>(`/series/${seriesId}/calendars`),
+  create: (seriesId: number, data: StoryCalendarRequest) => api.post<StoryCalendar>(`/series/${seriesId}/calendars`, data),
+  update: (id: number, data: StoryCalendarRequest) => api.put<StoryCalendar>(`/calendars/${id}`, data),
+  delete: (id: number) => api.delete(`/calendars/${id}`),
 }
 
 export const chapterApi = {

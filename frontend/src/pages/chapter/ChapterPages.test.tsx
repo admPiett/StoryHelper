@@ -15,6 +15,7 @@ vi.mock('@/components/MentionText', () => ({ MentionText: ({ text }: { text?: st
 const apiMock = vi.hoisted(() => ({
   chapterPageApi: {
     getPage: vi.fn(),
+    saveTiming: vi.fn(),
     saveLink: vi.fn(),
     removeLink: vi.fn(),
   },
@@ -42,6 +43,10 @@ const page: ChapterPage = {
     description: 'Frodo wakes in Rivendell.',
     purpose: 'Give the hobbits a rest before the Council.',
     orderNumber: 1,
+    prelude: false,
+    startDay: 0,
+    endDay: null,
+    dayZero: true,
     createdAt: '2026-12-17T09:00:00',
     updatedAt: '2026-12-17T09:00:00',
   },
@@ -55,8 +60,8 @@ const page: ChapterPage = {
     { id: 11, name: 'Bilbo Baggins', role: 'MAJOR', notes: null },
   ],
   events: [
-    { id: 20, name: 'Frodo is healed', type: 'Misc', startDate: '3018-10-24', role: 'OCCURS', important: true, notes: null },
-    { id: 21, name: 'Weathertop', type: 'Battle', startDate: '3018-10-06', role: 'FLASHBACK', important: false, notes: null },
+    { id: 20, name: 'Frodo is healed', type: 'Misc', startDay: 18, timelineSeriesId: 1, role: 'OCCURS', important: true, notes: null },
+    { id: 21, name: 'Weathertop', type: 'Battle', startDay: -18, timelineSeriesId: 1, role: 'FLASHBACK', important: false, notes: null },
   ],
   locations: [{ id: 30, name: 'Rivendell', type: 'Town', role: 'MAIN_SETTING', important: true, notes: 'The Last Homely House' }],
   outline: { wordCount: 42, updatedAt: '2026-12-17T10:00:00', versionCount: 2 },
@@ -161,5 +166,30 @@ describe('chapter pages', () => {
       expect(apiMock.documentApi.saveVersion).toHaveBeenCalledWith('chapters', 5, 'text', '<p>In the morning Frodo woke.</p>', 'First draft'),
     )
     expect(apiMock.documentApi.saveDraft).not.toHaveBeenCalled()
+  })
+
+  it('the overview shows when the chapter happens, and it can become a prelude with its own day', async () => {
+    const user = userEvent.setup()
+    apiMock.chapterPageApi.saveTiming.mockResolvedValue({ data: page })
+    renderAt('/chapter/5')
+
+    const when = (await screen.findByRole('heading', { name: /When/ })).closest('div')!.parentElement!
+    expect(within(when).getByText('Day 0')).toBeInTheDocument()
+    expect(within(when).getByText(/every other day is counted from this one/)).toBeInTheDocument()
+
+    await user.click(within(when).getByRole('button', { name: 'Edit when the chapter happens' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Starts on day 0')).toBeInTheDocument()
+    await user.click(within(dialog).getByLabelText('Prelude'))
+    // The start was fixed at day 0 and becomes editable once it's a prelude.
+    const start = within(dialog).getByLabelText('Start day number')
+    expect(start).toHaveValue('0')
+    await user.clear(start)
+    await user.type(start, '-3650')
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(apiMock.chapterPageApi.saveTiming).toHaveBeenCalledWith(5, { prelude: true, startDay: -3650, endDay: null }),
+    )
   })
 })

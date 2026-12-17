@@ -39,22 +39,27 @@ class TimelineTests {
     @Test
     void anEventWithOnlyAnEndDateIsPlacedByIt() {
         Timeline timeline = Timeline.of(
-                List.of(entry(1, "2000-01-01"), new Entry(2L, "Ends", null, LocalDate.parse("1500-01-01"))), List.of());
+                List.of(entry(1, "2000-01-01"), new Entry(2L, "Ends", null, day("1500-01-01"))), List.of());
         assertThat(timeline.order()).containsExactly(2L, 1L);
     }
 
     @Test
     void aGroupAtTheSameTimeCountsFromItsEarliestStart() {
         Timeline timeline = Timeline.of(
-                List.of(entry(1, "2000-03-01"), new Entry(2L, "Long", LocalDate.parse("2000-01-01"), LocalDate.parse("2000-12-31")),
+                List.of(entry(1, "2000-03-01"), new Entry(2L, "Long", day("2000-01-01"), day("2000-12-31")),
                         entry(3, "2000-02-01")),
                 List.of(link(1, 2, "SAME_TIME")));
         assertThat(timeline.order()).containsExactly(2L, 1L, 3L);
         assertThat(timeline.conflict()).isEmpty();
     }
 
+    /** ISO dates in the tests, as day numbers. */
+    private static Integer day(String isoDate) {
+        return isoDate == null ? null : Math.toIntExact(LocalDate.parse(isoDate).toEpochDay());
+    }
+
     private static Entry entry(long id, String start) {
-        return new Entry(id, "E" + id, start == null ? null : LocalDate.parse(start), null);
+        return new Entry(id, "E" + id, day(start), null);
     }
 
     private static EventRelationship link(long source, long target, String type) {

@@ -53,6 +53,7 @@ public class ChapterPageService {
     private final EventLinkRepository eventLinkRepository;
     private final StoryLinkService linkService;
     private final StoryDocumentService documentService;
+    private final StoryDayService storyDayService;
 
     public Mono<ChapterPageResponse> getPage(Long chapterId) {
         return findChapter(chapterId).flatMap(chapter -> bookRepository.findById(chapter.getBookId())
@@ -63,9 +64,15 @@ public class ChapterPageService {
                         linkService.events(StoryLink.CHAPTER_EVENT, chapterId),
                         linkService.locations(StoryLink.CHAPTER_LOCATION, chapterId),
                         documentService.summary(DocumentOwner.CHAPTER, chapterId, DocumentKind.OUTLINE),
-                        documentService.summary(DocumentOwner.CHAPTER, chapterId, DocumentKind.TEXT))
+                        documentService.summary(DocumentOwner.CHAPTER, chapterId, DocumentKind.TEXT),
+                        storyDayService.dayZeroChapterId(book.getSeriesId()).defaultIfEmpty(-1L))
                         .map(t -> toResponse(chapter, book, t.getT1(), t.getT2(), t.getT3(), t.getT4(), t.getT5(),
-                                t.getT6(), t.getT7()))));
+                                t.getT6(), t.getT7(), chapterId.equals(t.getT8())))));
+    }
+
+    /** Marks the chapter as a prelude or not and sets its days; see {@link StoryDayService}. */
+    public Mono<ChapterPageResponse> saveTiming(Long chapterId, boolean prelude, Integer startDay, Integer endDay) {
+        return storyDayService.setChapterTiming(chapterId, prelude, startDay, endDay).then(Mono.defer(() -> getPage(chapterId)));
     }
 
     // --- Links ---
@@ -128,12 +135,14 @@ public class ChapterPageService {
 
     private static ChapterPageResponse toResponse(Chapter chapter, Book book, Series series, List<Chapter> siblings,
                                                   List<CharacterLink> characters, List<EventLink> events,
-                                                  List<LocationLink> locations, DocumentSummary outline, DocumentSummary text) {
+                                                  List<LocationLink> locations, DocumentSummary outline, DocumentSummary text,
+                                                  boolean dayZero) {
         Map<Integer, Chapter> byOrder = siblings.stream()
                 .collect(Collectors.toMap(Chapter::getOrderNumber, Function.identity(), (a, b) -> a));
         return new ChapterPageResponse(
                 new ChapterInfo(chapter.getId(), chapter.getBookId(), chapter.getTitle(), chapter.getDescription(),
-                        chapter.getPurpose(), chapter.getOrderNumber(), chapter.getCreatedAt(), chapter.getUpdatedAt()),
+                        chapter.getPurpose(), chapter.getOrderNumber(), Boolean.TRUE.equals(chapter.getIsPrelude()),
+                        chapter.getStartDay(), chapter.getEndDay(), dayZero, chapter.getCreatedAt(), chapter.getUpdatedAt()),
                 new BookInfo(book.getId(), book.getTitle(), book.getOrderNumber(), book.getSeriesId()),
                 new SeriesInfo(series.getId(), series.getTitle()),
                 siblings.size(),

@@ -19,7 +19,6 @@ import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Function;
@@ -62,9 +61,9 @@ public class StoryLinkService {
                 .map(rows -> rows.stream()
                         .filter(r -> !Boolean.TRUE.equals(r.target().getIsDeleted()))
                         .map(r -> new EventLink(r.target().getId(), r.target().getName(), r.target().getType(),
-                                r.target().getStartDate(), r.target().getEndDate(),
+                                r.target().getStartDay(), r.target().getEndDay(), r.target().getTimelineSeriesId(),
                                 r.row().role(), r.row().important(), r.row().notes()))
-                        .sorted(Comparator.comparing(EventLink::startDate, Comparator.nullsLast(LocalDate::compareTo))
+                        .sorted(Comparator.comparing(EventLink::startDay, Comparator.nullsLast(Integer::compareTo))
                                 .thenComparing(EventLink::name, String.CASE_INSENSITIVE_ORDER))
                         .toList());
     }

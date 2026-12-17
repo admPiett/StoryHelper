@@ -28,16 +28,19 @@ import {
 import { CharacterMentionInput } from '@/components/CharacterMentionInput'
 import { MentionText } from '@/components/MentionText'
 import { EmptyText, HighlightCard, ProgressTile } from '@/components/chapter/OverviewCards'
+import { ChapterTimingCard } from '@/components/dates/ChapterTimingCard'
+import { useCalendars } from '@/hooks/useCalendars'
+import { formatDays } from '@/lib/calendar'
 import type { ChapterPage } from '@/lib/api'
 import { chapterApi, extractApiError } from '@/lib/api'
 import { buildCharacterDetailPath } from '@/lib/characterRoutes'
 import { EVENT_ROLES, LOCATION_ROLES, roleLabel } from '@/lib/chapterRoles'
-import { formatEventDates } from '@/lib/events'
 import { chapterPath, useChapterPage } from '@/pages/chapter/chapterContext'
 
 /** At a glance: what the chapter is and is for, whose eyes it's seen through, and what matters in it. */
 export function ChapterOverviewPage() {
-  const { page, reload } = useChapterPage()
+  const { page, setPage, reload } = useChapterPage()
+  const calendarFor = useCalendars(page.events.map((event) => event.timelineSeriesId))
   const navigate = useNavigate()
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -122,6 +125,7 @@ export function ChapterOverviewPage() {
       </div>
 
       <div className="space-y-6">
+        <ChapterTimingCard page={page} onPage={setPage} />
         <HighlightCard
           title="Point of view"
           icon={<Eye className="h-4 w-4" aria-hidden="true" />}
@@ -141,7 +145,7 @@ export function ChapterOverviewPage() {
           items={keyEvents.map((event) => ({
             key: event.id,
             title: <Link to={`/events?event=${event.id}`} className="hover:underline">{event.name}</Link>,
-            meta: `${roleLabel(EVENT_ROLES, event.role)} · ${formatEventDates(event.startDate, event.endDate)}`,
+            meta: `${roleLabel(EVENT_ROLES, event.role)} · ${formatDays(calendarFor(event.timelineSeriesId), event.startDay, event.endDay)}`,
             notes: event.notes,
           }))}
         />

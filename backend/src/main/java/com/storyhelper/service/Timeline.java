@@ -3,7 +3,6 @@ package com.storyhelper.service;
 import com.storyhelper.model.EventRelationKind;
 import com.storyhelper.model.EventRelationship;
 
-import java.time.LocalDate;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -19,7 +18,7 @@ import java.util.PriorityQueue;
 import java.util.Set;
 
 /**
- * The order of events in story time, worked out from their dates and their Before/After and
+ * The order of events in story time, worked out from their days and their Before/After and
  * At the same time as relationships. Both dates are optional, so an undated event is placed by its
  * relationships alone.
  *
@@ -36,15 +35,18 @@ import java.util.Set;
  */
 public final class Timeline {
 
-    /** An event's place on the timeline. Its anchor is the start date, or the end date when only that is known. */
-    public record Entry(Long id, String name, LocalDate startDate, LocalDate endDate) {
+    /**
+     * An event's place on the timeline, as day numbers (see {@link StoryDayService}). Its anchor is the
+     * start day, or the end day when only that is known.
+     */
+    public record Entry(Long id, String name, Integer startDay, Integer endDay) {
 
-        LocalDate anchor() {
-            return startDate != null ? startDate : endDate;
+        Integer anchor() {
+            return startDay != null ? startDay : endDay;
         }
 
-        LocalDate last() {
-            return endDate != null ? endDate : anchor();
+        Integer last() {
+            return endDay != null ? endDay : anchor();
         }
     }
 
@@ -55,9 +57,9 @@ public final class Timeline {
         Entry earliest;          // member with the earliest anchor, if any member is dated
         Long minId;
         Entry latestUpTo;        // latest-dated entry in this group or any group before it
-        LocalDate earliestFrom;  // earliest date in any group after it
+        Integer earliestFrom;    // earliest day in any group after it
 
-        LocalDate date() {
+        Integer date() {
             return earliest == null ? null : earliest.anchor();
         }
     }
@@ -93,7 +95,7 @@ public final class Timeline {
             Entry a = byId.get(link.getSourceEventId());
             Entry b = byId.get(link.getTargetEventId());
             if (conflict == null && a.anchor() != null && b.anchor() != null
-                    && (a.anchor().isAfter(b.last()) || b.anchor().isAfter(a.last()))) {
+                    && (a.anchor() > b.last() || b.anchor() > a.last())) {
                 conflict = quote(a) + " and " + quote(b) + " can't happen at the same time: their dates don't overlap";
             }
             parent.put(find(parent, a.id()), find(parent, b.id()));
@@ -106,7 +108,7 @@ public final class Timeline {
             if (group.minId == null) {
                 group.minId = entry.id();
             }
-            if (entry.anchor() != null && (group.earliest == null || entry.anchor().isBefore(group.earliest.anchor()))) {
+            if (entry.anchor() != null && (group.earliest == null || entry.anchor() < group.earliest.anchor())) {
                 group.earliest = entry;
             }
         }
@@ -139,9 +141,9 @@ public final class Timeline {
             for (Group previous : group.before) {
                 latestBefore = later(latestBefore, previous.latestUpTo);
             }
-            if (conflict == null && latestBefore != null && group.date() != null && latestBefore.anchor().isAfter(group.date())) {
-                conflict = quote(latestBefore) + " (" + latestBefore.anchor() + ") would have to come before "
-                        + quote(group.earliest) + " (" + group.date() + "), but it starts later";
+            if (conflict == null && latestBefore != null && group.date() != null && latestBefore.anchor() > group.date()) {
+                conflict = quote(latestBefore) + " (day " + latestBefore.anchor() + ") would have to come before "
+                        + quote(group.earliest) + " (day " + group.date() + "), but it starts later";
             }
             group.latestUpTo = later(latestBefore, group.earliest);
         }
@@ -153,9 +155,9 @@ public final class Timeline {
         }
 
         // Display order: relationships first, then each group's own or borrowed date, then id.
-        Map<Group, LocalDate> sortDate = new HashMap<>();
+        Map<Group, Integer> sortDate = new HashMap<>();
         for (Group group : groups.values()) {
-            LocalDate date = group.date();
+            Integer date = group.date();
             if (date == null) {
                 Entry latestBefore = null;
                 for (Group previous : group.before) {
@@ -238,17 +240,17 @@ public final class Timeline {
         if (b == null) {
             return a;
         }
-        return b.anchor().isAfter(a.anchor()) ? b : a;
+        return b.anchor() > a.anchor() ? b : a;
     }
 
-    private static LocalDate earlier(LocalDate a, LocalDate b) {
+    private static Integer earlier(Integer a, Integer b) {
         if (a == null) {
             return b;
         }
         if (b == null) {
             return a;
         }
-        return b.isBefore(a) ? b : a;
+        return b < a ? b : a;
     }
 
     private static String quote(Entry entry) {

@@ -4,7 +4,9 @@ import { Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { eventApi, extractApiError, type StoryEvent, type StoryEventDetail, type StoryEventRelationKind } from '@/lib/api'
-import { formatEventDates, RELATION_KINDS } from '@/lib/events'
+import { RELATION_KINDS } from '@/lib/events'
+import { useCalendars } from '@/hooks/useCalendars'
+import { formatDays } from '@/lib/calendar'
 
 interface EventRelationshipManagerProps {
   event: StoryEventDetail
@@ -21,6 +23,10 @@ export function EventRelationshipManager({ event, onChanged, onOpenEvent }: Even
   const [targetId, setTargetId] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [isSaving, setIsSaving] = useState(false)
+  const calendarFor = useCalendars([
+    ...event.relationships.map((relationship) => relationship.relatedEvent.timelineSeriesId),
+    ...candidates.map((candidate) => candidate.timelineSeriesId),
+  ])
 
   useEffect(() => {
     let cancelled = false
@@ -88,7 +94,7 @@ export function EventRelationshipManager({ event, onChanged, onOpenEvent }: Even
                 {relationship.relatedEvent.name}
               </button>
               <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
-                {formatEventDates(relationship.relatedEvent.startDate, relationship.relatedEvent.endDate)}
+                {formatDays(calendarFor(relationship.relatedEvent.timelineSeriesId), relationship.relatedEvent.startDay, relationship.relatedEvent.endDay)}
               </span>
               <Button
                 type="button"
@@ -129,7 +135,7 @@ export function EventRelationshipManager({ event, onChanged, onOpenEvent }: Even
             <SelectContent>
               {candidates.map((candidate) => (
                 <SelectItem key={candidate.id} value={String(candidate.id)}>
-                  {candidate.name} · {formatEventDates(candidate.startDate, candidate.endDate)}
+                  {candidate.name} · {formatDays(calendarFor(candidate.timelineSeriesId), candidate.startDay, candidate.endDay)}
                 </SelectItem>
               ))}
             </SelectContent>

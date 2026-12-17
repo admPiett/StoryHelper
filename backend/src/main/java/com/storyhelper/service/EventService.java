@@ -117,12 +117,12 @@ public class EventService {
     @Transactional
     public Mono<EventDetailResponse> createEvent(EventRequest request) {
         Links links = Links.of(request);
-        return validateFields(request)
+        return validateFields(request, links)
                 .then(validateLinks(links))
                 .then(Mono.defer(() -> {
                     LocalDateTime now = LocalDateTime.now();
                     Event event = Event.builder().isDeleted(false).createdAt(now).build();
-                    return eventRepository.save(applyFields(event, request, now));
+                    return eventRepository.save(applyFields(event, request, links, now));
                 }))
                 .flatMap(saved -> saveLinks(saved.getId(), links).thenReturn(saved))
                 .flatMap(this::toDetail);
@@ -132,10 +132,10 @@ public class EventService {
     public Mono<EventDetailResponse> updateEvent(Long id, EventRequest request) {
         Links links = Links.of(request);
         return findActiveOrNotFound(id)
-                .flatMap(existing -> validateFields(request)
+                .flatMap(existing -> validateFields(request, links)
                         .then(validateLinks(links))
                         .then(Mono.defer(() -> {
-                            Event changed = applyFields(existing, request, LocalDateTime.now());
+                            Event changed = applyFields(existing, request, links, LocalDateTime.now());
                             // New dates must still agree with the event's Before/After relationships.
                             return eventRelationshipService.requireConsistentTimeline(changed, null)
                                     .then(Mono.defer(() -> eventRepository.save(changed)));
@@ -165,18 +165,42 @@ public class EventService {
 
     // --- Validation ---
 
-    private Mono<Void> validateFields(EventRequest request) {
+    private Mono<Void> validateFields(EventRequest request, Links links) {
         if (request.getName() == null || request.getName().isBlank()) {
             return badRequest("Name is required");
         }
         if (request.getType() == null || !Event.TYPES.contains(request.getType())) {
             return badRequest("Type must be one of: " + String.join(", ", Event.TYPES));
         }
-        if (request.getStartDate() != null && request.getEndDate() != null
-                && request.getEndDate().isBefore(request.getStartDate())) {
-            return badRequest("End date can't be before the start date");
+        return Mono.fromRunnable(() -> {
+            StoryDayService.requireDays(request.getStartDay(), request.getEndDay(), false);
+            timelineSeries(request, links);
+        });
+    }
+
+    /**
+     * The series whose timeline the event's days are on. Dated events need one of their linked series;
+     * with exactly one linked, it's used without being named.
+     */
+    private static Long timelineSeries(EventRequest request, Links links) {
+        Long requested = request.getTimelineSeriesId();
+        boolean dated = request.getStartDay() != null || request.getEndDay() != null;
+        if (requested != null && links.seriesIds().contains(requested)) {
+            return requested;
         }
-        return Mono.empty();
+        if (!dated) {
+            return links.seriesIds().size() == 1 ? links.seriesIds().get(0) : null;
+        }
+        if (requested != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "The days must be on the timeline of a series the event is linked to");
+        }
+        if (links.seriesIds().size() == 1) {
+            return links.seriesIds().get(0);
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, links.seriesIds().isEmpty()
+                ? "Link the event to a series before giving it days: they're counted on a series' timeline"
+                : "Choose which series' timeline the days are on");
     }
 
     private Mono<Void> validateLinks(Links links) {
@@ -228,12 +252,13 @@ public class EventService {
 
     // --- Persistence helpers ---
 
-    private Event applyFields(Event event, EventRequest request, LocalDateTime now) {
+    private Event applyFields(Event event, EventRequest request, Links links, LocalDateTime now) {
         event.setName(request.getName().trim());
         event.setDescription(request.getDescription() == null || request.getDescription().isBlank()
                 ? null : request.getDescription().trim());
-        event.setStartDate(request.getStartDate());
-        event.setEndDate(request.getEndDate());
+        event.setStartDay(request.getStartDay());
+        event.setEndDay(request.getEndDay());
+        event.setTimelineSeriesId(timelineSeries(request, links));
         event.setType(request.getType());
         event.setUpdatedAt(now);
         return event;
@@ -268,8 +293,9 @@ public class EventService {
                         .id(event.getId())
                         .name(event.getName())
                         .description(event.getDescription())
-                        .startDate(event.getStartDate())
-                        .endDate(event.getEndDate())
+                        .startDay(event.getStartDay())
+                        .endDay(event.getEndDay())
+                        .timelineSeriesId(event.getTimelineSeriesId())
                         .type(event.getType())
                         .seriesIds(idsFor(links.getT1(), event))
                         .bookIds(idsFor(links.getT2(), event))
@@ -305,8 +331,9 @@ public class EventService {
                         .id(id)
                         .name(event.getName())
                         .description(event.getDescription())
-                        .startDate(event.getStartDate())
-                        .endDate(event.getEndDate())
+                        .startDay(event.getStartDay())
+                        .endDay(event.getEndDay())
+                        .timelineSeriesId(event.getTimelineSeriesId())
                         .type(event.getType())
                         .associatedSeries(t.getT1())
                         .associatedBooks(t.getT2())
