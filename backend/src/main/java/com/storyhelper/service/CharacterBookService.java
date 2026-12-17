@@ -9,6 +9,7 @@ import com.storyhelper.repository.CharacterBookRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 
@@ -26,6 +27,7 @@ public class CharacterBookService {
     /**
      * Associate a character with a book.
      */
+    @Transactional
     public Mono<CharacterBook> associateCharacterToBook(Long characterId, Long bookId) {
         Mono<Character> characterMono = characterRepository.findById(characterId)
             .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,
@@ -54,6 +56,7 @@ public class CharacterBookService {
     /**
      * Remove a character-book association.
      */
+    @Transactional
     public Mono<Void> disassociateCharacterFromBook(Long characterId, Long bookId) {
         return characterBookRepository.countByCharacterId(characterId)
                 .flatMap(count -> {

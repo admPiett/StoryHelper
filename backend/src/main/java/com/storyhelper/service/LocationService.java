@@ -20,6 +20,7 @@ import com.storyhelper.repository.SeriesRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -77,6 +78,7 @@ public class LocationService {
                 .flatMap(this::toLocationDetailResponse);
     }
 
+    @Transactional
     public Mono<LocationDetailResponse> createLocation(LocationRequest request) {
         List<Long> seriesIds = normalizeIds(request.getSeriesIds());
         List<Long> bookIds = normalizeIds(request.getBookIds());
@@ -87,6 +89,7 @@ public class LocationService {
                 .flatMap(this::toLocationDetailResponse);
     }
 
+    @Transactional
     public Mono<LocationDetailResponse> updateLocation(Long id, LocationRequest request) {
         List<Long> seriesIds = normalizeIds(request.getSeriesIds());
         List<Long> bookIds = normalizeIds(request.getBookIds());
@@ -100,6 +103,7 @@ public class LocationService {
                 .flatMap(this::toLocationDetailResponse);
     }
 
+    @Transactional
     public Mono<Void> deleteLocation(Long id) {
         return locationRepository.findActiveById(id)
                 .switchIfEmpty(notFound(id))
@@ -136,6 +140,7 @@ public class LocationService {
                 });
     }
 
+    @Transactional
     public Mono<LocationContainmentResponse> addContainedLocation(Long parentLocationId, Long childLocationId) {
         return Mono.zip(
                         locationRepository.findActiveById(parentLocationId).switchIfEmpty(notFound(parentLocationId)),
@@ -151,6 +156,7 @@ public class LocationService {
                         .map(link -> toContainmentResponse(link, tuple.getT1(), tuple.getT2())));
     }
 
+    @Transactional
     public Mono<Void> removeContainedLocation(Long parentLocationId, Long childLocationId) {
         return locationContainmentRepository.deleteByParentLocationIdAndChildLocationId(parentLocationId, childLocationId);
     }
@@ -165,6 +171,7 @@ public class LocationService {
                         .build());
     }
 
+    @Transactional
     public Mono<LocationAssociationResponse> addSeriesAssociation(Long locationId, Long seriesId) {
         return locationRepository.findActiveById(locationId)
                 .switchIfEmpty(notFound(locationId))
@@ -190,10 +197,12 @@ public class LocationService {
                 });
     }
 
+    @Transactional
     public Mono<Void> removeSeriesAssociation(Long locationId, Long seriesId) {
         return locationSeriesRepository.deleteByLocationIdAndSeriesId(locationId, seriesId);
     }
 
+    @Transactional
     public Mono<LocationAssociationResponse> addBookAssociation(Long locationId, Long bookId) {
         return locationRepository.findActiveById(locationId)
                 .switchIfEmpty(notFound(locationId))
@@ -219,6 +228,7 @@ public class LocationService {
                 });
     }
 
+    @Transactional
     public Mono<Void> removeBookAssociation(Long locationId, Long bookId) {
         return locationBookRepository.deleteByLocationIdAndBookId(locationId, bookId);
     }

@@ -21,6 +21,7 @@ import com.storyhelper.repository.SeriesRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -69,6 +70,7 @@ public class CharacterService {
                 .flatMap(this::enrichWithRelationships);
     }
 
+    @Transactional
     public Mono<CharacterResponse> createCharacter(CharacterRequest request) {
         if (request.getSeriesId() == null) {
             return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -88,6 +90,7 @@ public class CharacterService {
                 });
     }
 
+    @Transactional
     public Mono<CharacterResponse> updateCharacter(Long id, CharacterRequest request) {
         return characterRepository.findById(id)
                 .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,
@@ -116,6 +119,7 @@ public class CharacterService {
                                 .distinct(ref -> ref.getSourceType().name() + ":" + ref.getSourceId());
         }
 
+    @Transactional
     public Mono<Void> deleteCharacter(Long id) {
         return characterRepository.findById(id)
                 .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,
@@ -132,6 +136,7 @@ public class CharacterService {
                         }));
     }
 
+    @Transactional
     public Mono<CharacterResponse> addRelationship(Long sourceId, RelationshipRequest request) {
         return characterRepository.findById(sourceId)
                 .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,
@@ -156,6 +161,7 @@ public class CharacterService {
                 .flatMap(saved -> getCharacterById(sourceId));
     }
 
+    @Transactional
     public Mono<Void> removeRelationship(Long relationshipId) {
         return relationshipRepository.findById(relationshipId)
                 .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,

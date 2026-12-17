@@ -110,6 +110,13 @@ The UI will be available at `http://localhost:5173`.
 | DELETE | `/api/locations/{id}/series/{seriesId}`    | Remove location from series |
 | POST   | `/api/locations/{id}/books/{bookId}`       | Associate location to book |
 | DELETE | `/api/locations/{id}/books/{bookId}`       | Remove location from book |
+| GET    | `/api/events`                              | List events in timeline order (filters: `seriesId`, `bookId`, `chapterId`, `characterId`, `locationId`, `type`, `search`; paged with `page`, `size`) |
+| GET    | `/api/events/{id}`                         | Get event detail with links and relationships |
+| POST   | `/api/events`                              | Create event, including its series/book/chapter/character/location links |
+| PUT    | `/api/events/{id}`                         | Update event; the link lists replace the current links |
+| DELETE | `/api/events/{id}`                         | Delete event (soft delete; removes its links and relationships) |
+| POST   | `/api/events/{id}/relationships`           | Relate to another event: `{ "kind": "CAUSED_BY", "targetEventId": 2 }` |
+| DELETE | `/api/events/relationships/{relationshipId}` | Remove a relationship |
 
 ---
 

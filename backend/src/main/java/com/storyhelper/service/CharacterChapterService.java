@@ -11,6 +11,7 @@ import com.storyhelper.repository.CharacterChapterRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 
@@ -29,6 +30,7 @@ public class CharacterChapterService {
     /**
      * Associate a character with a chapter.
      */
+    @Transactional
     public Mono<CharacterChapter> associateCharacterToChapter(Long characterId, Long chapterId) {
         Mono<Character> characterMono = characterRepository.findById(characterId)
             .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,
@@ -62,6 +64,7 @@ public class CharacterChapterService {
     /**
      * Remove a character-chapter association.
      */
+    @Transactional
     public Mono<Void> disassociateCharacterFromChapter(Long characterId, Long chapterId) {
         return characterChapterRepository.deleteByCharacterIdAndChapterId(characterId, chapterId);
     }

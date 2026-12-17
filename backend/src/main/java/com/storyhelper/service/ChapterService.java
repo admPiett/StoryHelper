@@ -3,50 +3,53 @@ package com.storyhelper.service;
 import com.storyhelper.dto.MentionSourceType;
 import com.storyhelper.exception.ContiguousOrderingException;
 import com.storyhelper.model.Chapter;
+import com.storyhelper.repository.BookRepository;
 import com.storyhelper.repository.ChapterRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.LocalDateTime;
 
+/**
+ * Chapters within a book are always numbered 1..n with no gaps.
+ * Inserting, moving or deleting a chapter shifts its siblings to keep that invariant,
+ * and every such change runs in a single transaction. Mirrors {@link BookService}.
+ */
 @Service
 @RequiredArgsConstructor
 public class ChapterService {
 
     private final ChapterRepository chapterRepository;
+    private final BookRepository bookRepository;
     private final MentionService mentionService;
 
     /**
-     * Create a new chapter with contiguous order validation.
+     * Create a new chapter. The order number may be anything from 1 to (chapter count + 1);
+     * chapters at or after that position move down one place.
      */
+    @Transactional
     public Mono<Chapter> createChapter(Long bookId, String title, String description, Integer orderNumber) {
-        return validateContiguousChapterOrder(bookId, orderNumber)
-                .then(saveChapter(bookId, title, description, orderNumber));
-    }
-
-    /**
-     * Validate that chapter order numbers are contiguous within the book.
-     */
-    private Mono<Void> validateContiguousChapterOrder(Long bookId, Integer newOrderNumber) {
-        return chapterRepository.countByBookId(bookId)
+        return bookRepository.findById(bookId)
+                .switchIfEmpty(Mono.error(new IllegalArgumentException("Book not found with id: " + bookId)))
+                .then(chapterRepository.countByBookId(bookId))
                 .flatMap(count -> {
-                    // Expected next order is count + 1
-                    if (!newOrderNumber.equals(Math.toIntExact(count + 1))) {
+                    long maxPosition = count + 1;
+                    if (orderNumber < 1 || orderNumber > maxPosition) {
                         return Mono.error(new ContiguousOrderingException(
-                                "Chapter order must be sequential; expected next order " + (count + 1) + " but got " + newOrderNumber
-                        ));
+                                "Chapter order must be between 1 and " + maxPosition + ", got " + orderNumber));
                     }
-                    return Mono.empty();
-                });
+                    // Make room: chapters at orderNumber..end move down one place.
+                    return shift(bookId, orderNumber, Integer.MAX_VALUE, 1)
+                            .then(saveChapter(bookId, title, description, orderNumber));
+                })
+                .flatMap(this::syncMentions);
     }
 
-    /**
-     * Save the chapter to database.
-     */
     private Mono<Chapter> saveChapter(Long bookId, String title, String description, Integer orderNumber) {
         Chapter chapter = new Chapter();
         chapter.setBookId(bookId);
@@ -60,63 +63,94 @@ public class ChapterService {
     }
 
     /**
-     * Update a chapter.
+     * Update a chapter's title and description, keeping its position.
      */
+    @Transactional
     public Mono<Chapter> updateChapter(Long chapterId, String title, String description) {
-        return chapterRepository.findById(chapterId)
-                .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Chapter not found with id: " + chapterId)))
-                .flatMap(chapter -> {
-                    return updateChapter(chapter, title, description, chapter.getOrderNumber());
-                });
+        return findChapterOrNotFound(chapterId)
+                .flatMap(chapter -> updateChapter(chapter, title, description, chapter.getOrderNumber()));
     }
 
+    /**
+     * Update a chapter. A changed order number moves the chapter to that position;
+     * the chapters between its old and new positions shift by one to fill the gap.
+     */
+    @Transactional
     public Mono<Chapter> updateChapter(Long chapterId, String title, String description, Integer orderNumber) {
-        return chapterRepository.findById(chapterId)
-                .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Chapter not found with id: " + chapterId)))
+        return findChapterOrNotFound(chapterId)
                 .flatMap(existing -> updateChapter(existing, title, description, orderNumber));
     }
 
     private Mono<Chapter> updateChapter(Chapter existing, String title, String description, Integer orderNumber) {
-        return chapterRepository.countByBookId(existing.getBookId())
+        Long bookId = existing.getBookId();
+        int from = existing.getOrderNumber();
+
+        return chapterRepository.countByBookId(bookId)
                 .flatMap(count -> {
                     if (orderNumber < 1 || orderNumber > count) {
                         return Mono.error(new ContiguousOrderingException(
-                                "Chapter order must be sequential in range 1.." + count
-                        ));
+                                "Chapter order must be between 1 and " + count + ", got " + orderNumber));
                     }
-                    return chapterRepository.findByBookIdAndOrderNumber(existing.getBookId(), orderNumber)
-                            .flatMap(other -> {
-                                if (!other.getId().equals(existing.getId())) {
-                                    return Mono.error(new ContiguousOrderingException(
-                                            "Chapter order number already exists in this book: " + orderNumber
-                                    ));
-                                }
-                                return Mono.just(existing);
-                            })
-                            .switchIfEmpty(Mono.just(existing));
+                    return moveChapter(existing.getId(), bookId, from, orderNumber);
                 })
-                .flatMap(chapter -> {
-                    chapter.setTitle(title);
-                    chapter.setDescription(description);
-                    chapter.setOrderNumber(orderNumber);
-                    chapter.setUpdatedAt(LocalDateTime.now());
-                    return chapterRepository.save(chapter)
-                            .flatMap(saved -> mentionService
-                                    .replaceSourceMentions(MentionSourceType.CHAPTER, saved.getId(), saved.getDescription())
-                                    .thenReturn(saved));
-                });
+                .then(Mono.defer(() -> {
+                    existing.setTitle(title);
+                    existing.setDescription(description);
+                    existing.setOrderNumber(orderNumber);
+                    existing.setUpdatedAt(LocalDateTime.now());
+                    return chapterRepository.save(existing);
+                }))
+                .flatMap(this::syncMentions);
     }
 
     /**
-     * Delete a chapter. Cascades to associations (handled by DB).
+     * Free the target slot by shifting the chapters between the old and new positions.
+     * The moving chapter is parked at 0 first so its old slot is free; the caller then
+     * saves it at the target position.
      */
+    private Mono<Void> moveChapter(Long chapterId, Long bookId, int from, int to) {
+        if (from == to) {
+            return Mono.empty();
+        }
+        Mono<Void> shiftSiblings = from < to
+                ? shift(bookId, from + 1, to, -1)   // moving later: chapters in between move up
+                : shift(bookId, to, from - 1, 1);   // moving earlier: chapters in between move down
+        return chapterRepository.parkOrder(chapterId).then(shiftSiblings);
+    }
+
+    /**
+     * Delete a chapter and close the gap it leaves. Associations cascade in the DB.
+     */
+    @Transactional
     public Mono<Void> deleteChapter(Long chapterId) {
+        return findChapterOrNotFound(chapterId)
+                .flatMap(chapter -> chapterRepository.deleteById(chapterId)
+                        .then(shift(chapter.getBookId(), chapter.getOrderNumber() + 1, Integer.MAX_VALUE, -1)));
+    }
+
+    /**
+     * Add delta to the order number of every chapter in [fromOrder, toOrder] without
+     * tripping the per-row unique constraint check: negate the range, then restore it shifted.
+     */
+    private Mono<Void> shift(Long bookId, int fromOrder, int toOrder, int delta) {
+        if (fromOrder > toOrder) {
+            return Mono.empty();
+        }
+        return chapterRepository.negateOrderRange(bookId, fromOrder, toOrder)
+                .then(chapterRepository.restoreNegatedOrders(bookId, delta))
+                .then();
+    }
+
+    private Mono<Chapter> syncMentions(Chapter saved) {
+        return mentionService
+                .replaceSourceMentions(MentionSourceType.CHAPTER, saved.getId(), saved.getDescription())
+                .thenReturn(saved);
+    }
+
+    private Mono<Chapter> findChapterOrNotFound(Long chapterId) {
         return chapterRepository.findById(chapterId)
-            .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,
-                "Chapter not found with id: " + chapterId)))
-            .flatMap(chapter -> chapterRepository.deleteById(chapterId));
+                .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Chapter not found with id: " + chapterId)));
     }
 
     /**

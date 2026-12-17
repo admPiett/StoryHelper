@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { MapPinned } from 'lucide-react'
+import { CalendarRange, MapPinned } from 'lucide-react'
 import type { SeriesNavigationInfo } from '@/lib/api'
 import { seriesApi } from '@/lib/api'
 import { BookSelectionPage } from '@/pages/BookSelectionPage'
@@ -65,11 +65,18 @@ export function SeriesRoutePage() {
                 className="text-sm text-muted-foreground"
               />
             </div>
-            <Button asChild variant="outline">
-              <Link to={`/locations?seriesId=${seriesInfo.seriesId}`}>
-                <MapPinned className="h-4 w-4 mr-1" /> Locations
-              </Link>
-            </Button>
+            <div className="flex shrink-0 gap-2">
+              <Button asChild variant="outline">
+                <Link to={`/locations?seriesId=${seriesInfo.seriesId}`}>
+                  <MapPinned className="h-4 w-4 mr-1" /> Locations
+                </Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link to={`/events?seriesId=${seriesInfo.seriesId}`}>
+                  <CalendarRange className="h-4 w-4 mr-1" /> Events
+                </Link>
+              </Button>
+            </div>
           </div>
         </Card>
       </div>

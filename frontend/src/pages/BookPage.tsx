@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { ArrowLeft, BookOpen, ListTree, MapPinned, Pencil, Plus, Trash2, Users } from 'lucide-react'
+import { BookOpen, CalendarRange, ListTree, MapPinned, Pencil, Plus, Trash2, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -87,11 +87,17 @@ export function BookPage() {
     void loadData()
   }, [loadData])
 
+  // Creating, moving or deleting a chapter renumbers its siblings on the server, so reload the list.
+  const refreshChapters = async () => {
+    const { data } = await chapterApi.getByBookId(bookIdNum)
+    setChapters(data)
+  }
+
   const handleCreateChapter = async (request: ChapterRequest) => {
     setIsSaving(true)
     try {
-      const { data } = await chapterApi.create({ ...request, bookId: bookIdNum })
-      setChapters((prev) => [...prev, data].sort((a, b) => a.orderNumber - b.orderNumber))
+      await chapterApi.create({ ...request, bookId: bookIdNum })
+      await refreshChapters()
       setShowChapterForm(false)
       toast.success('Chapter created')
     } catch (err) {
@@ -105,8 +111,8 @@ export function BookPage() {
     if (!editingChapter) return
     setIsSaving(true)
     try {
-      const { data } = await chapterApi.update(editingChapter.id, { ...request, bookId: bookIdNum })
-      setChapters((prev) => prev.map((c) => (c.id === data.id ? data : c)).sort((a, b) => a.orderNumber - b.orderNumber))
+      await chapterApi.update(editingChapter.id, { ...request, bookId: bookIdNum })
+      await refreshChapters()
       setEditingChapter(undefined)
       setShowChapterForm(false)
       toast.success('Chapter updated')
@@ -121,7 +127,7 @@ export function BookPage() {
     if (!deletingChapter) return
     try {
       await chapterApi.delete(deletingChapter.id)
-      setChapters((prev) => prev.filter((c) => c.id !== deletingChapter.id))
+      await refreshChapters()
       toast.success('Chapter deleted')
     } catch (err) {
       toast.error(extractApiError(err, 'Failed to delete chapter'))
@@ -198,8 +204,8 @@ export function BookPage() {
             <Button variant="outline" onClick={() => navigate(book ? `/locations?bookId=${book.id}` : '/locations')} disabled={!book}>
               <MapPinned className="h-4 w-4 mr-1" /> Locations
             </Button>
-            <Button variant="outline" onClick={() => navigate(`/series/${book?.seriesId ?? ''}`)} disabled={!book}>
-              <ArrowLeft className="h-4 w-4 mr-1" /> Back to Series
+            <Button variant="outline" onClick={() => navigate(book ? `/events?bookId=${book.id}` : '/events')} disabled={!book}>
+              <CalendarRange className="h-4 w-4 mr-1" /> Events
             </Button>
           </div>
         </div>
@@ -340,6 +346,7 @@ export function BookPage() {
           <ChapterForm
             chapter={editingChapter}
             bookId={bookIdNum}
+            chapterCount={chapters.length}
             isLoading={isSaving}
             onSubmit={editingChapter ? handleUpdateChapter : handleCreateChapter}
             onCancel={() => {

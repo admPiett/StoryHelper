@@ -142,3 +142,94 @@ CREATE TABLE IF NOT EXISTS location_books (
     CONSTRAINT fk_location_books_book FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE,
     CONSTRAINT uk_location_books UNIQUE (location_id, book_id)
 );
+
+-- -----------------------------------------------------------------------
+-- Events (feature 006)
+-- -----------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS events (
+    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name        VARCHAR(255) NOT NULL,
+    description CLOB,
+    start_date  DATE,
+    end_date    DATE,
+    type        VARCHAR(50) NOT NULL,
+    is_deleted  BOOLEAN NOT NULL DEFAULT FALSE,
+    deleted_at  TIMESTAMP,
+    created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT ck_event_name_not_blank CHECK (TRIM(name) <> ''),
+    CONSTRAINT ck_event_type CHECK (type IN ('War', 'Battle', 'Birth', 'Death', 'Beginning', 'Ending', 'Misc')),
+    CONSTRAINT ck_event_dates CHECK (end_date IS NULL OR end_date >= start_date)
+);
+
+-- Each relationship is stored once, in its forward direction (e.g. "A CAUSES B");
+-- the inverse ("B caused by A") is derived. RELATED_TO is stored with source_event_id < target_event_id.
+CREATE TABLE IF NOT EXISTS event_relationships (
+    id                 BIGINT AUTO_INCREMENT PRIMARY KEY,
+    source_event_id    BIGINT NOT NULL,
+    target_event_id    BIGINT NOT NULL,
+    relationship_type  VARCHAR(20) NOT NULL,
+    created_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_event_rel_source FOREIGN KEY (source_event_id) REFERENCES events(id) ON DELETE CASCADE,
+    CONSTRAINT fk_event_rel_target FOREIGN KEY (target_event_id) REFERENCES events(id) ON DELETE CASCADE,
+    CONSTRAINT uk_event_relationship UNIQUE (source_event_id, target_event_id, relationship_type),
+    CONSTRAINT ck_event_rel_not_self CHECK (source_event_id <> target_event_id),
+    CONSTRAINT ck_event_rel_type CHECK (relationship_type IN ('BEFORE', 'SAME_TIME', 'CAUSES', 'PART_OF', 'RELATED_TO'))
+);
+
+CREATE TABLE IF NOT EXISTS event_series (
+    event_id    BIGINT NOT NULL,
+    series_id   BIGINT NOT NULL,
+    created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (event_id, series_id),
+    CONSTRAINT fk_event_series_event FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE,
+    CONSTRAINT fk_event_series_target FOREIGN KEY (series_id) REFERENCES series(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS event_books (
+    event_id    BIGINT NOT NULL,
+    book_id     BIGINT NOT NULL,
+    created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (event_id, book_id),
+    CONSTRAINT fk_event_books_event FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE,
+    CONSTRAINT fk_event_books_target FOREIGN KEY (book_id) REFERENCES books(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS event_chapters (
+    event_id    BIGINT NOT NULL,
+    chapter_id  BIGINT NOT NULL,
+    created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (event_id, chapter_id),
+    CONSTRAINT fk_event_chapters_event FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE,
+    CONSTRAINT fk_event_chapters_target FOREIGN KEY (chapter_id) REFERENCES chapters(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS event_characters (
+    event_id    BIGINT NOT NULL,
+    character_id BIGINT NOT NULL,
+    created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (event_id, character_id),
+    CONSTRAINT fk_event_characters_event FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE,
+    CONSTRAINT fk_event_characters_target FOREIGN KEY (character_id) REFERENCES characters(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS event_locations (
+    event_id    BIGINT NOT NULL,
+    location_id BIGINT NOT NULL,
+    created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (event_id, location_id),
+    CONSTRAINT fk_event_locations_event FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE,
+    CONSTRAINT fk_event_locations_target FOREIGN KEY (location_id) REFERENCES locations(id) ON DELETE CASCADE
+);
+
+
+CREATE INDEX IF NOT EXISTS idx_events_deleted_start ON events(is_deleted, start_date, id);
+CREATE INDEX IF NOT EXISTS idx_events_type ON events(type);
+CREATE INDEX IF NOT EXISTS idx_event_rel_source ON event_relationships(source_event_id, relationship_type);
+CREATE INDEX IF NOT EXISTS idx_event_rel_target ON event_relationships(target_event_id);
+CREATE INDEX IF NOT EXISTS idx_event_series_target ON event_series(series_id);
+CREATE INDEX IF NOT EXISTS idx_event_books_target ON event_books(book_id);
+CREATE INDEX IF NOT EXISTS idx_event_chapters_target ON event_chapters(chapter_id);
+CREATE INDEX IF NOT EXISTS idx_event_characters_target ON event_characters(character_id);
+CREATE INDEX IF NOT EXISTS idx_event_locations_target ON event_locations(location_id);

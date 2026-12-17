@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-16 - Add Event Entity (Feature 006)
+
+### Added
+- Events with name, type (War, Battle, Birth, Death, Beginning, Ending, Misc), optional start and end dates, and description, managed at `/events`.
+- Links from an event to series, books, chapters, characters and locations. A book needs its series linked, and a chapter its book.
+- Relationships between events: Before / After, At the same time as, Causes / Caused by, Part of / Parent of, and Related to. Each is stored once and shown with the opposite label on the other event. Loops of Causes or Part of are refused.
+- Timeline order from dates plus Before / After and At the same time as, so undated events can be placed. Ordering that contradicts the dates or itself is refused, whether it comes from a new relationship or a date change.
+- Event lists filtered by any combination of series, book, chapter, character, location, type and search, in timeline order and paginated in the database.
+- "Events" in the navigation panel, and Events buttons on series and book pages that open the list scoped to them.
+
+### Changed
+- Database schema (Postgres + H2) now includes `events`, `event_relationships`, `event_series`, `event_books`, `event_chapters`, `event_characters` and `event_locations`.
+- API errors now always include a `message`: the reason of any `ResponseStatusException`, and every field message for request validation failures. Before, most errors returned Spring's default body, which the UI couldn't show.
+
+### Validation
+- Backend: `mvn test` PASS (62 tests, 0 failures).
+- Frontend: `npm run build` PASS, `npm run test` PASS (15 files, 34 tests).
+
 ## 2026-04-15 - Add Location Entity (Feature 005)
 
 ### Added

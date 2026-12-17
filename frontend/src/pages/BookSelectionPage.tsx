@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { ArrowLeft, BookOpen, Pencil, Plus, Trash2, Users } from 'lucide-react'
+import { BookOpen, Pencil, Plus, Trash2, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -77,11 +77,17 @@ export function BookSelectionPage() {
     void loadData()
   }, [loadData])
 
+  // Creating, moving or deleting a book renumbers its siblings on the server, so reload the list.
+  const refreshBooks = async () => {
+    const { data } = await bookApi.getBySeriesId(seriesIdNum)
+    setBooks(data)
+  }
+
   const handleCreateBook = async (request: BookRequest) => {
     setIsSaving(true)
     try {
-      const { data } = await bookApi.create({ ...request, seriesId: seriesIdNum })
-      setBooks((prev) => [...prev, data].sort((a, b) => a.orderNumber - b.orderNumber))
+      await bookApi.create({ ...request, seriesId: seriesIdNum })
+      await refreshBooks()
       setShowBookForm(false)
       toast.success('Book created')
     } catch (err) {
@@ -95,8 +101,8 @@ export function BookSelectionPage() {
     if (!editingBook) return
     setIsSaving(true)
     try {
-      const { data } = await bookApi.update(editingBook.id, { ...request, seriesId: seriesIdNum })
-      setBooks((prev) => prev.map((b) => (b.id === data.id ? data : b)).sort((a, b) => a.orderNumber - b.orderNumber))
+      await bookApi.update(editingBook.id, { ...request, seriesId: seriesIdNum })
+      await refreshBooks()
       setEditingBook(undefined)
       setShowBookForm(false)
       toast.success('Book updated')
@@ -111,7 +117,7 @@ export function BookSelectionPage() {
     if (!deletingBook) return
     try {
       await bookApi.delete(deletingBook.id)
-      setBooks((prev) => prev.filter((b) => b.id !== deletingBook.id))
+      await refreshBooks()
       toast.success('Book deleted')
     } catch (err) {
       toast.error(extractApiError(err, 'Failed to delete book'))
@@ -168,9 +174,6 @@ export function BookSelectionPage() {
             <BookOpen className="h-5 w-5 text-primary" />
             <h1 className="text-lg font-semibold">Series {seriesIdNum}</h1>
           </div>
-          <Button variant="outline" onClick={() => navigate('/')}>
-            <ArrowLeft className="h-4 w-4 mr-1" /> Back to Series
-          </Button>
         </div>
       </header>
 
@@ -307,7 +310,7 @@ export function BookSelectionPage() {
           <BookForm
             book={editingBook}
             defaultSeriesId={seriesIdNum}
-            existingOrderNumbers={books.map((b) => b.orderNumber)}
+            bookCount={books.length}
             isLoading={isSaving}
             onSubmit={editingBook ? handleUpdateBook : handleCreateBook}
             onCancel={() => {

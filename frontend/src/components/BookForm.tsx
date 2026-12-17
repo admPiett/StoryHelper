@@ -8,7 +8,8 @@ import { extractApiError, mentionApi, type Book, type BookRequest } from '@/lib/
 interface BookFormProps {
   book?: Book
   defaultSeriesId?: number
-  existingOrderNumbers?: number[]
+  /** Number of books already in the series. */
+  bookCount?: number
   isLoading?: boolean
   onSubmit: (request: BookRequest) => Promise<void> | void
   onCancel: () => void
@@ -17,14 +18,16 @@ interface BookFormProps {
 export function BookForm({
   book,
   defaultSeriesId,
-  existingOrderNumbers = [],
+  bookCount = 0,
   isLoading,
   onSubmit,
   onCancel,
 }: BookFormProps) {
+  // A new book can go anywhere up to the end; an existing one can move within the series.
+  const maxOrderNumber = book ? Math.max(bookCount, 1) : bookCount + 1
   const [title, setTitle] = useState(book?.title ?? '')
   const [description, setDescription] = useState(book?.description ?? '')
-  const [orderNumber, setOrderNumber] = useState<number>(book?.orderNumber ?? 1)
+  const [orderNumber, setOrderNumber] = useState<number>(book?.orderNumber ?? bookCount + 1)
   const [error, setError] = useState<string | null>(null)
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -33,15 +36,8 @@ export function BookForm({
       setError('Title is required')
       return
     }
-    if (!Number.isInteger(orderNumber) || orderNumber < 1) {
-      setError('Order number must be a positive integer')
-      return
-    }
-
-    const duplicate = existingOrderNumbers.includes(orderNumber)
-      && (!book || book.orderNumber !== orderNumber)
-    if (duplicate) {
-      setError('Order number already exists in this series')
+    if (!Number.isInteger(orderNumber) || orderNumber < 1 || orderNumber > maxOrderNumber) {
+      setError(`Order number must be between 1 and ${maxOrderNumber}`)
       return
     }
 
@@ -100,9 +96,13 @@ export function BookForm({
           id="book-order"
           type="number"
           min={1}
+          max={maxOrderNumber}
           value={orderNumber}
           onChange={(e) => setOrderNumber(Number(e.target.value))}
         />
+        <p className="text-xs text-muted-foreground">
+          Other books in the series move up or down to make room.
+        </p>
       </div>
 
       <p className="text-xs text-muted-foreground">

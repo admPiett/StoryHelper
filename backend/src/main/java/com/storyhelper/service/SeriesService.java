@@ -9,6 +9,7 @@ import com.storyhelper.repository.SeriesRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -47,6 +48,7 @@ public class SeriesService {
     /**
      * Create a new active series.
      */
+    @Transactional
     public Mono<Series> createSeries(String title, String description) {
         String normalizedTitle = title == null ? "" : title.trim();
         if (normalizedTitle.isBlank()) {
@@ -75,6 +77,7 @@ public class SeriesService {
     /**
      * Update a series.
      */
+    @Transactional
     public Mono<Series> updateSeries(Long seriesId, String title, String description) {
         return seriesRepository.findById(seriesId)
                 .flatMap(series -> {
@@ -94,6 +97,7 @@ public class SeriesService {
     /**
      * Soft-delete a series. Child records remain intact.
      */
+    @Transactional
     public Mono<Series> deleteSeries(Long seriesId) {
         return seriesRepository.findById(seriesId)
                 .flatMap(series -> {

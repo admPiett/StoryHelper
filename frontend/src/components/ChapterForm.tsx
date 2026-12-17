@@ -8,15 +8,19 @@ import { extractApiError, mentionApi, type Chapter, type ChapterRequest } from '
 interface ChapterFormProps {
   chapter?: Chapter
   bookId: number
+  /** Number of chapters already in the book. */
+  chapterCount?: number
   isLoading?: boolean
   onSubmit: (request: ChapterRequest) => Promise<void> | void
   onCancel: () => void
 }
 
-export function ChapterForm({ chapter, bookId, isLoading, onSubmit, onCancel }: ChapterFormProps) {
+export function ChapterForm({ chapter, bookId, chapterCount = 0, isLoading, onSubmit, onCancel }: ChapterFormProps) {
+  // A new chapter can go anywhere up to the end; an existing one can move within the book.
+  const maxOrderNumber = chapter ? Math.max(chapterCount, 1) : chapterCount + 1
   const [title, setTitle] = useState(chapter?.title ?? '')
   const [description, setDescription] = useState(chapter?.description ?? '')
-  const [orderNumber, setOrderNumber] = useState<number>(chapter?.orderNumber ?? 1)
+  const [orderNumber, setOrderNumber] = useState<number>(chapter?.orderNumber ?? chapterCount + 1)
   const [error, setError] = useState<string | null>(null)
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -25,8 +29,8 @@ export function ChapterForm({ chapter, bookId, isLoading, onSubmit, onCancel }: 
       setError('Title is required')
       return
     }
-    if (!Number.isInteger(orderNumber) || orderNumber < 1) {
-      setError('Order number must be a positive integer')
+    if (!Number.isInteger(orderNumber) || orderNumber < 1 || orderNumber > maxOrderNumber) {
+      setError(`Order number must be between 1 and ${maxOrderNumber}`)
       return
     }
 
@@ -85,9 +89,13 @@ export function ChapterForm({ chapter, bookId, isLoading, onSubmit, onCancel }: 
           id="chapter-order"
           type="number"
           min={1}
+          max={maxOrderNumber}
           value={orderNumber}
           onChange={(e) => setOrderNumber(Number(e.target.value))}
         />
+        <p className="text-xs text-muted-foreground">
+          Other chapters in the book move up or down to make room.
+        </p>
       </div>
 
       {error && <p className="text-sm text-destructive">{error}</p>}

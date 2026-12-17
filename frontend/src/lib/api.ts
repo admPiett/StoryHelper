@@ -1,8 +1,17 @@
 import axios from 'axios'
+import { isNavigationWrite, notifyNavigationDataChanged } from '@/lib/navigationEvents'
 
 const api = axios.create({
   baseURL: 'http://localhost:8080/api',
   headers: { 'Content-Type': 'application/json' },
+})
+
+// Let the navigation panel know when the series or books it lists have changed.
+api.interceptors.response.use((response) => {
+  if (isNavigationWrite(response.config.method, response.config.url)) {
+    notifyNavigationDataChanged()
+  }
+  return response
 })
 
 export interface RelationshipDetail {
@@ -134,6 +143,95 @@ export interface PaginatedResponse<T> {
   hasNext: boolean
   hasPrevious: boolean
 }
+
+// --- Events -----------------------------------------------------------------
+// Named StoryEvent* so they don't shadow the browser's built-in Event type.
+
+export type StoryEventType = 'War' | 'Battle' | 'Birth' | 'Death' | 'Beginning' | 'Ending' | 'Misc'
+
+/**
+ * A relationship as seen from one event; each directed kind has an opposite on the other event.
+ * BEFORE/AFTER and SAME_TIME_AS also decide where events sit in the timeline order.
+ */
+export type StoryEventRelationKind =
+  | 'BEFORE' | 'AFTER'
+  | 'SAME_TIME_AS'
+  | 'CAUSES' | 'CAUSED_BY'
+  | 'PART_OF' | 'PARENT_OF'
+  | 'RELATED_TO'
+
+export interface StoryEventSummary {
+  id: number
+  name: string
+  /** 'YYYY-MM-DD'. Both dates are optional; undated events are placed by Before/After relationships. */
+  startDate?: string | null
+  endDate?: string | null
+  type: StoryEventType
+}
+
+export interface StoryEvent extends StoryEventSummary {
+  description?: string
+  seriesIds: number[]
+  bookIds: number[]
+  chapterIds: number[]
+  characterIds: number[]
+  locationIds: number[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface StoryEventLink {
+  id: number
+  title: string
+  /** Series id for a book, book id for a chapter. */
+  parentId?: number
+}
+
+export interface StoryEventRelationship {
+  relationshipId: number
+  kind: StoryEventRelationKind
+  label: string
+  relatedEvent: StoryEventSummary
+}
+
+export interface StoryEventDetail extends StoryEventSummary {
+  description?: string
+  associatedSeries: StoryEventLink[]
+  associatedBooks: StoryEventLink[]
+  associatedChapters: StoryEventLink[]
+  characters: StoryEventLink[]
+  locations: StoryEventLink[]
+  relationships: StoryEventRelationship[]
+  isDeleted: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface StoryEventRequest {
+  name: string
+  description?: string
+  startDate?: string
+  endDate?: string
+  type: StoryEventType
+  seriesIds: number[]
+  bookIds: number[]
+  chapterIds: number[]
+  characterIds: number[]
+  locationIds: number[]
+}
+
+export interface StoryEventListParams {
+  page?: number
+  size?: number
+  seriesId?: number
+  bookId?: number
+  chapterId?: number
+  characterId?: number
+  locationId?: number
+  type?: StoryEventType
+  search?: string
+}
+
 
 export interface LocationListParams {
   page?: number
@@ -284,6 +382,19 @@ export const locationApi = {
     api.post(`/locations/${locationId}/books/${bookId}`),
   removeBookAssociation: (locationId: number, bookId: number) =>
     api.delete(`/locations/${locationId}/books/${bookId}`),
+}
+
+export const eventApi = {
+  getAll: (params?: StoryEventListParams) =>
+    api.get<PaginatedResponse<StoryEvent>>('/events', { params }),
+  getById: (id: number) => api.get<StoryEventDetail>(`/events/${id}`),
+  create: (data: StoryEventRequest) => api.post<StoryEventDetail>('/events', data),
+  update: (id: number, data: StoryEventRequest) => api.put<StoryEventDetail>(`/events/${id}`, data),
+  delete: (id: number) => api.delete(`/events/${id}`),
+  /** "Event {kind} target", e.g. CAUSED_BY: the target causes this event. Returns this event's detail. */
+  addRelationship: (id: number, kind: StoryEventRelationKind, targetEventId: number) =>
+    api.post<StoryEventDetail>(`/events/${id}/relationships`, { kind, targetEventId }),
+  removeRelationship: (relationshipId: number) => api.delete(`/events/relationships/${relationshipId}`),
 }
 
 export const mentionApi = {
