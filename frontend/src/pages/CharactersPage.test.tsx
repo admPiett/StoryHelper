@@ -23,7 +23,8 @@ const apiMock = vi.hoisted(() => ({
   },
   linkApi: {
     getAll: vi.fn(),
-    save: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
     remove: vi.fn(),
     getReferences: vi.fn(),
   },

@@ -29,6 +29,7 @@ public class BookService {
     private final SeriesRepository seriesRepository;
     private final MentionService mentionService;
     private final StoryDayService storyDayService;
+    private final PeriodService periodService;
 
     /**
      * Create a new book in an existing series or auto-create a stand-alone series.
@@ -158,12 +159,14 @@ public class BookService {
     }
 
     /**
-     * Delete a book and close the gap it leaves. Chapters and associations cascade in the DB.
+     * Delete a book and close the gap it leaves. Chapters and associations cascade in the DB; periods
+     * that follow its chapters keep the days they had.
      */
     @Transactional
     public Mono<Void> deleteBook(Long bookId) {
         return findBookOrNotFound(bookId)
-                .flatMap(book -> bookRepository.deleteById(bookId)
+                .flatMap(book -> periodService.freezeBook(bookId)
+                        .then(bookRepository.deleteById(bookId))
                         .then(shift(book.getSeriesId(), book.getOrderNumber() + 1, Integer.MAX_VALUE, -1))
                         .then(storyDayService.rebase(book.getSeriesId())));
     }

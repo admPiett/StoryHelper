@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-18 - Relationships Over Time, phase 1 (Feature 011)
+
+### Added
+- **Links can have a period**: when they're true. Each link on an element's page has **Set when**, with a **From** and an **Until**. Each is the start or end of the story, a day (a day number, or a date when the series has a calendar), or the start or end of an event or chapter plus an optional number of days before or after. The link shows its period as a sentence with the days it falls on now: "From 2 days after the end of “Party” (day 6) until day 10".
+- An end tied to an event or chapter follows it when it moves, and shows "no date yet" while it has no days. A link whose end comes to fall before its start is flagged "Ends before it starts".
+- **Two elements can be linked more than once**, each link with its own period: Bilbo can live at Bag End, then at Rivendell, then at Bag End again.
+
+### Changed
+- Links have ids. `POST /api/elements/{id}/links` creates one (`{ otherId, role, notes, period }`), and `PUT` and `DELETE` on `/api/elements/{id}/links/{linkId}` change or remove one. They replace `PUT` and `DELETE` on `/api/elements/{id}/links/{otherId}`. Each link in `GET /api/elements/{id}/links` has its `linkId`, its `period` (left out when always true) and `sharedSeriesIds`, the series its period can be on.
+- Renumbering a series (when its day 0 moves) moves the day ends of periods too.
+- Deleting an event, chapter or book that a period's end follows keeps the day it fell on. If it had no day, the end becomes open and the link's notes say what it followed.
+
+### Upgrading
+- The backend migrates existing databases itself (`V3__relationship_periods.sql`): existing links keep their roles and notes, get ids, and have no period.
+
+### Validation
+- Backend: `mvn test` PASS (134 tests, 0 failures), including new tests for repeated links, bounds that follow events and chapters, the timeline rules, renumbering, deleting what a bound follows, the link endpoints, and migrating a database that has links.
+- Frontend: `tsc` PASS, `vitest` PASS (28 files, 83 tests), including new tests for period sentences, repeated links and the period editor, `vite build` PASS, ESLint shows only the 5 existing problems.
+
 ## 2026-12-18 - Story Elements, phase 3 (Feature 010)
 
 ### Added

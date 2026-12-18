@@ -60,6 +60,7 @@ public class EventService {
     private final BookRepository bookRepository;
     private final ChapterRepository chapterRepository;
     private final MentionService mentionService;
+    private final PeriodService periodService;
 
     /** The links in a request, cleaned of nulls and duplicates. */
     private record Links(List<Long> seriesIds, List<Long> bookIds, List<Long> chapterIds) {
@@ -144,10 +145,13 @@ public class EventService {
                 .flatMap(this::toDetail);
     }
 
-    /** Deletes the event; the database removes its links and relationships. Related events stay as they are. */
+    /**
+     * Deletes the event; the database removes its links and relationships. Related events stay as they
+     * are, and periods that follow it keep the days they had.
+     */
     @Transactional
     public Mono<Void> deleteEvent(Long id) {
-        return findOrNotFound(id).flatMap(event -> eventRepository.deleteById(id));
+        return findOrNotFound(id).flatMap(event -> periodService.freezeEvent(id).then(eventRepository.deleteById(id)));
     }
 
     // --- Validation ---

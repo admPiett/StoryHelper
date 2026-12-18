@@ -28,6 +28,7 @@ public class ChapterService {
     private final BookRepository bookRepository;
     private final MentionService mentionService;
     private final StoryDayService storyDayService;
+    private final PeriodService periodService;
 
     /**
      * Create a new chapter. The order number may be anything from 1 to (chapter count + 1);
@@ -137,12 +138,14 @@ public class ChapterService {
     }
 
     /**
-     * Delete a chapter and close the gap it leaves. Associations cascade in the DB.
+     * Delete a chapter and close the gap it leaves. Associations cascade in the DB; periods that
+     * follow the chapter keep the days they had.
      */
     @Transactional
     public Mono<Void> deleteChapter(Long chapterId) {
         return findChapterOrNotFound(chapterId)
-                .flatMap(chapter -> chapterRepository.deleteById(chapterId)
+                .flatMap(chapter -> periodService.freezeChapter(chapterId)
+                        .then(chapterRepository.deleteById(chapterId))
                         .then(shift(chapter.getBookId(), chapter.getOrderNumber() + 1, Integer.MAX_VALUE, -1))
                         .then(storyDayService.rebaseForBook(chapter.getBookId())));
     }

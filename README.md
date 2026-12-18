@@ -108,9 +108,10 @@ The UI will be available at `http://localhost:5173`.
 | GET    | `/api/chapters/{id}/documents/{outline\|text}/versions/{versionId}` | One version, with its content |
 | POST   | `/api/chapters/{id}/documents/{outline\|text}/versions/{versionId}/restore` | Replace the draft with that version |
 | GET    | `/api/elements`                            | List characters, events, locations and objects together, by name: `{ id, kind, name, type, seriesIds }` (filters: `kind`, repeated or comma-separated, `seriesId`, `bookId`, `chapterId`, `search`; paged with `page`, `size`) |
-| GET    | `/api/elements/{id}/links`                 | The element's links, read from its end: `[{ id, kind, name, type, role, notes }]`, by kind, then role, then name |
-| PUT    | `/api/elements/{id}/links/{otherId}`       | Link two elements, or change a link: `{ "role", "notes" }`, both optional (no role means the pair's default). Works from either end. 400 if the kinds can't be linked, the role isn't one of the pair's, or two single-series elements are in different series. Returns the element's links |
-| DELETE | `/api/elements/{id}/links/{otherId}`       | Unlink two elements, from either end. Returns the element's links |
+| GET    | `/api/elements/{id}/links`                 | The element's links, read from its end: `[{ linkId, id, kind, name, type, role, notes, period, sharedSeriesIds }]`, by kind, then role, then name, then when each starts. `period` is left out when the link is always true; its bounds come with the day each falls on now (`resolvedDay`) |
+| POST   | `/api/elements/{id}/links`                 | Link the element to another: `{ "otherId", "role", "notes", "period" }`; only `otherId` is needed (no role means the pair's default, no period means always). Two elements can be linked more than once. 400 if the kinds can't be linked, the role isn't one of the pair's, two single-series elements are in different series, or the period doesn't check out (see [Links over time](#links-over-time)). Returns the element's links |
+| PUT    | `/api/elements/{id}/links/{linkId}`        | Change one of the element's links: `{ "role", "notes", "period" }`, replacing all three. Works from either end. Returns the element's links |
+| DELETE | `/api/elements/{id}/links/{linkId}`        | Remove one of the element's links, from either end. Returns the element's links |
 | GET    | `/api/elements/{id}/references`            | Where the element is mentioned: `[{ sourceType, sourceId, sourceTitle, excerpt }]`, one per description |
 | GET    | `/api/characters`                          | List all (optional `?search=`) |
 | GET    | `/api/characters/{id}`                     | Get by ID                      |
@@ -145,7 +146,7 @@ The UI will be available at `http://localhost:5173`.
 | GET    | `/api/events/{id}`                         | Get event detail with links and relationships |
 | POST   | `/api/events`                              | Create event, with the series, books and chapters it's in (`seriesIds`, `bookIds`, `chapterIds`). Optional `startDay`/`endDay` are on the timeline of `timelineSeriesId`, a linked series (may be left out when only one is linked). Characters and locations are linked with `/api/elements/{id}/links` |
 | PUT    | `/api/events/{id}`                         | Update event; the series, book and chapter lists replace the current ones. Its links to characters, locations and objects are kept |
-| DELETE | `/api/events/{id}`                         | Delete event (soft delete; removes its links and relationships) |
+| DELETE | `/api/events/{id}`                         | Delete event (removes its links and relationships; periods that follow it keep their days) |
 | POST   | `/api/events/{id}/relationships`           | Relate to another event: `{ "kind": "CAUSED_BY", "targetEventId": 2 }` |
 | DELETE | `/api/events/relationships/{relationshipId}` | Remove a relationship |
 | GET    | `/api/series/{id}/calendars`               | The series' calendars (none or one for now) |
@@ -282,6 +283,23 @@ Characters, locations, events and objects can be linked to each other. Each one'
 - Each link has one role and notes. The first role listed is the default.
 - Two elements that are each in one series, such as a character and an object, can only be linked when they're in the same series.
 - An event or object made from a character's (or location's) list is linked to it when it's saved.
+- Two elements can be linked more than once, such as Bilbo living at Bag End, then at Rivendell, then at Bag End again. Each link is its own row.
+
+### Links over time
+
+A link can have a period: when it's true. Without one it's always true. Use **Set when** on a link to give it a **From** and an **Until**, each one of:
+
+- the start or end of the story (left open);
+- a day, as a day number or, when the series has a calendar, a date;
+- the start or end of an event or chapter, plus an optional number of days before or after: "3 days after the end of chapter 12".
+
+An end tied to an event or chapter follows it: when the event or chapter moves, so does the period. While it has no days yet, that end shows "no date yet".
+
+- A period's days are on one series' timeline. Two things in exactly one series together use it; in several, you choose; in none, the link can't have a period. Its events must be on that timeline and its chapters in that series.
+- Both ends count: a link from day 10 to day 20 is true on both days.
+- A period can't be saved ending before it starts. If what it follows moves so that it does, the link shows "Ends before it starts".
+- Day ends move with the series when its day 0 moves, so their dates don't change.
+- Deleting an event, chapter or book that an end follows keeps the day the end fell on. If it had no day, the end becomes open and the link's notes say what it followed.
 
 ---
 
@@ -317,7 +335,8 @@ Characters, locations, events and objects are all **story elements**. Each eleme
 What elements share:
 
 - **Places in the story.** `element_series`, `element_books` and `element_chapters` record which series, books and chapters an element is in. Book and chapter links have a role, a key flag and notes. `ElementPlacementService` keeps the rules from [Story Hierarchy](#story-hierarchy) for every kind.
-- **Links between elements.** `element_links` holds links between kinds, such as an object and its owner. Only the pairs listed in `ElementLinkType` can be linked, each with its own roles. A link is stored once, from the pair's source kind, and read from both ends. `ElementLinkService` keeps the rules.
+- **Links between elements.** `element_links` holds links between kinds, such as an object and its owner. Only the pairs listed in `ElementLinkType` can be linked, each with its own roles. A link is stored once, from the pair's source kind, and read from both ends; a pair can be linked more than once. `ElementLinkService` keeps the rules.
+- **Periods.** `relationship_periods` holds when a link is true: a timeline series and two bounds, each a day or an event or chapter with an edge and an offset. A period points at its link and is deleted with it. `PeriodService` checks, resolves and freezes them.
 - **Mentions.** `element_mentions` records the mentions in every description, each pointing at an element of any kind. `MentionResolver` finds the element a name means: in the description's own series first, then everywhere.
 - **Deleting.** Deleting an element deletes its `story_elements` row and the mentions in its description. The database then removes its details, places, links and relationships, and clears mentions of it.
 

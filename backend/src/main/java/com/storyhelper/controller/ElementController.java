@@ -2,6 +2,7 @@ package com.storyhelper.controller;
 
 import com.storyhelper.dto.ElementLinkDtos.LinkRequest;
 import com.storyhelper.dto.ElementLinkDtos.LinkedElement;
+import com.storyhelper.dto.ElementLinkDtos.NewLinkRequest;
 import com.storyhelper.dto.ElementSummary;
 import com.storyhelper.dto.MentionReference;
 import com.storyhelper.dto.PaginatedResponse;
@@ -13,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -31,7 +33,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ElementController {
 
-    private static final LinkRequest NO_DETAILS = new LinkRequest(null, null);
+    private static final LinkRequest NO_DETAILS = new LinkRequest(null, null, null);
 
     private final ElementService elementService;
     private final ElementLinkService linkService;
@@ -55,23 +57,32 @@ public class ElementController {
         return elementService.list(kind, seriesId, bookId, chapterId, search, page, size);
     }
 
-    /** The element's links, from either end, as { id, kind, name, type, role, notes } of the other element. */
+    /**
+     * The element's links, from either end: { linkId, id, kind, name, type, role, notes, period,
+     * sharedSeriesIds }, with the element at the other end.
+     */
     @GetMapping("/{id}/links")
     public Mono<List<LinkedElement>> getLinks(@PathVariable Long id) {
         return linkService.linksOf(id);
     }
 
-    /** Links two elements, or changes their link's role and notes: { "role", "notes" }. Returns the element's links. */
-    @PutMapping("/{id}/links/{otherId}")
-    public Mono<List<LinkedElement>> saveLink(@PathVariable Long id, @PathVariable Long otherId,
-                                              @RequestBody(required = false) LinkRequest request) {
-        return linkService.save(id, otherId, request == null ? NO_DETAILS : request);
+    /** Links the element to another: { "otherId", "role", "notes", "period" }. Returns the element's links. */
+    @PostMapping("/{id}/links")
+    public Mono<List<LinkedElement>> createLink(@PathVariable Long id, @RequestBody(required = false) NewLinkRequest request) {
+        return linkService.create(id, request);
     }
 
-    /** Unlinks two elements. Returns the element's links. */
-    @DeleteMapping("/{id}/links/{otherId}")
-    public Mono<List<LinkedElement>> removeLink(@PathVariable Long id, @PathVariable Long otherId) {
-        return linkService.remove(id, otherId);
+    /** Changes one of the element's links: { "role", "notes", "period" }. Returns the element's links. */
+    @PutMapping("/{id}/links/{linkId}")
+    public Mono<List<LinkedElement>> updateLink(@PathVariable Long id, @PathVariable Long linkId,
+                                                @RequestBody(required = false) LinkRequest request) {
+        return linkService.update(id, linkId, request == null ? NO_DETAILS : request);
+    }
+
+    /** Removes one of the element's links. Returns the element's links. */
+    @DeleteMapping("/{id}/links/{linkId}")
+    public Mono<List<LinkedElement>> removeLink(@PathVariable Long id, @PathVariable Long linkId) {
+        return linkService.remove(id, linkId);
     }
 
     /** The descriptions that mention the element. */

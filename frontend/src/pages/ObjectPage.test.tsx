@@ -13,7 +13,7 @@ const apiMock = vi.hoisted(() => ({
   chapterApi: { getById: vi.fn() },
   seriesApi: { getById: vi.fn() },
   characterApi: { getById: vi.fn() },
-  linkApi: { getAll: vi.fn(), save: vi.fn(), remove: vi.fn(), getReferences: vi.fn() },
+  linkApi: { getAll: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), getReferences: vi.fn() },
   elementApi: { listAll: vi.fn() },
 }))
 
@@ -63,7 +63,7 @@ describe('ObjectPage', () => {
     apiMock.objectApi.getById.mockImplementation(async (id: number) => ({ data: detail(id) }))
     // Sting's owner is a link, read from the object's end.
     apiMock.linkApi.getAll.mockImplementation(async (id: number) => ({
-      data: id === 10 ? [{ id: 5, kind: 'CHARACTER', name: 'Bilbo Baggins', role: 'OWNER', notes: 'From the troll hoard' }] : [],
+      data: id === 10 ? [{ linkId: 50, id: 5, kind: 'CHARACTER', name: 'Bilbo Baggins', role: 'OWNER', notes: 'From the troll hoard', sharedSeriesIds: [1] }] : [],
     }))
     apiMock.linkApi.getReferences.mockResolvedValue({ data: [] })
     apiMock.elementApi.listAll.mockResolvedValue([])

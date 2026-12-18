@@ -2,7 +2,7 @@
 
 **Feature Branch**: `011-timed-relationships`  
 **Created**: 2026-12-18  
-**Status**: Draft  
+**Status**: Phase 1 done; phases 2 and 3 not started  
 **Input**: User description: "I want to allow relationships between entities to exist only for some period of time. For example, a character might live at a location but then move to another location. Here is the tricky part - I want to be able to define that time period in multiple different ways. I want to be able to set the dates directly on the relationship itself, either relative or absolute timing. I also want to be able to have it be determinded my the date of another entity - for example an event or a chapter."
 
 ## Clarifications
@@ -103,12 +103,22 @@ Both bounds are inclusive: a relationship from day 10 to day 20 is true on days 
 
 ## Phases
 
-### Phase 1: periods on links between kinds
+### Phase 1: periods on links between kinds (done)
 
 - The `relationship_periods` table, bounds, resolving, renumbering and the deletion rules.
 - `element_links` gets ids and repeats, and the new link endpoints.
 - The period editor and period sentences in the Links sections.
 - Events and objects made from a character's or location's list still link to it, with no period.
+
+As built:
+
+- A period row points at its link (`relationship_periods.element_link_id`, deleted with the link) rather than the link pointing at it, so deleting a link or an element can't leave periods behind. Phase 2 adds the same kind of column for character relationships and location containment.
+- Endpoints keep the element in the path: `POST /api/elements/{id}/links`, and `PUT` and `DELETE` on `/api/elements/{id}/links/{linkId}`, each returning the element's links. A link id that isn't one of the element's links answers 404.
+- Each link in the list has `sharedSeriesIds`, the series both ends are in, so the editor knows the timelines it can offer.
+- A bound sent without an edge follows the start for a period's start and the end for its end. An event or chapter with one day uses it for both ends.
+- An undated event in exactly one series already has that series as its timeline (feature 008), so it can be followed there. An undated event in several series can be followed on any of them.
+- A bound whose event or chapter disappears without being frozen (which shouldn't happen) reads as open.
+- Links are listed by kind, role, name, and then by when each starts.
 
 ### Phase 2: character relationships and location containment
 

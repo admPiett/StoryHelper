@@ -3,6 +3,7 @@ package com.storyhelper.service;
 import com.storyhelper.model.Chapter;
 import com.storyhelper.repository.BookRepository;
 import com.storyhelper.repository.ChapterRepository;
+import com.storyhelper.repository.RelationshipPeriodRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.r2dbc.core.DatabaseClient;
@@ -20,7 +21,7 @@ import java.time.LocalDateTime;
  *
  * <p>Day numbers are stored as shown, so whenever a change could alter which chapter is first
  * (adding, moving or deleting chapters or books, or marking a prelude), {@link #rebase} renumbers the
- * series: if the new first chapter starts on day d, every chapter and event day on the timeline moves
+ * series: if the new first chapter starts on day d, every chapter, event and period day on the timeline moves
  * by -d and each calendar moves its day 0 to the date day d had. Dates read in a calendar don't change.
  * A first chapter with no day yet is given day 0.
  */
@@ -35,6 +36,7 @@ public class StoryDayService {
     private final ChapterRepository chapterRepository;
     private final BookRepository bookRepository;
     private final CalendarService calendarService;
+    private final RelationshipPeriodRepository periods;
 
     /** Checks a start and end day; throws 400. Chapters need a start day if they have an end day. */
     public static void requireDays(Integer startDay, Integer endDay, boolean endNeedsStart) {
@@ -96,6 +98,7 @@ public class StoryDayService {
                     .then(db.sql("UPDATE events SET start_day = start_day - :d, end_day = end_day - :d"
                                     + " WHERE timeline_series_id = :series")
                             .bind("d", d).bind("series", seriesId).then())
+                    .then(periods.shiftDays(seriesId, d))
                     .then(calendarService.moveDayZero(seriesId, d));
         });
     }

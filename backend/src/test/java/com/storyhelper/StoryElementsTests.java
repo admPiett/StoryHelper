@@ -8,7 +8,7 @@ import com.storyhelper.dto.ElementSummary;
 import com.storyhelper.dto.EventRequest;
 import com.storyhelper.dto.LocationDetailResponse;
 import com.storyhelper.dto.LocationRequest;
-import com.storyhelper.dto.ElementLinkDtos.LinkRequest;
+import com.storyhelper.dto.ElementLinkDtos.NewLinkRequest;
 import com.storyhelper.dto.ObjectDtos.ObjectRequest;
 import com.storyhelper.dto.PaginatedResponse;
 import com.storyhelper.model.Character;
@@ -88,7 +88,7 @@ class StoryElementsTests {
     @Test
     void flywayBuiltTheSchemaAndLoadedTheSampleData() {
         MigrationInfo[] applied = flyway.info().applied();
-        assertThat(applied).extracting(MigrationInfo::getDescription).containsExactly("story elements", "link roles", "sample data");
+        assertThat(applied).extracting(MigrationInfo::getDescription).containsExactly("story elements", "link roles", "relationship periods", "sample data");
         assertThat(applied).allMatch(info -> info.getState().isApplied() && !info.getState().isFailed());
     }
 
@@ -388,9 +388,9 @@ class StoryElementsTests {
         characterChapterService.associateCharacterToChapter(frodo, s.chapterId).block();
         Long ring = objectService.createObject(new ObjectRequest(s.seriesId, "Ring " + UUID.randomUUID(), "JEWELRY", null,
                 List.of(), List.of())).block().id();
-        linkService.save(ring, frodo, new LinkRequest("CARRIER", null)).block();
+        linkService.create(ring, new NewLinkRequest(frodo, "CARRIER", null, null)).block();
         Long party = eventService.createEvent(EventRequest.builder().name("Party").type("Misc").build()).block().getId();
-        linkService.save(party, frodo, null).block();
+        linkService.create(party, new NewLinkRequest(frodo, null, null, null)).block();
         String mention = "Frodo " + UUID.randomUUID();
         sql("INSERT INTO element_mentions (source_type, source_id, target_element_id, mention_text) VALUES ('CHAPTER', :a, :b, '"
                 + mention + "')", s.chapterId, frodo).block();
@@ -414,7 +414,7 @@ class StoryElementsTests {
         locationService.addContainedLocation(town, inn).block();
         chapterPageService.saveElement(s.chapterId, town, plain()).block();
         Long party = eventService.createEvent(EventRequest.builder().name("Party").type("Misc").build()).block().getId();
-        linkService.save(party, town, null).block();
+        linkService.create(party, new NewLinkRequest(town, null, null, null)).block();
 
         locationService.deleteLocation(town).block();
 
@@ -430,7 +430,7 @@ class StoryElementsTests {
         Long frodo = character(s.seriesId, "Frodo");
         Long party = eventService.createEvent(EventRequest.builder().name("Party").type("Misc")
                 .chapterIds(List.of(s.chapterId)).build()).block().getId();
-        linkService.save(party, frodo, null).block();
+        linkService.create(party, new NewLinkRequest(frodo, null, null, null)).block();
         Long journey = event("Journey " + UUID.randomUUID());
         relationshipService.addRelationship(party, EventRelationshipRequest.builder()
                 .kind(EventRelationKind.BEFORE).targetEventId(journey).build()).block();
@@ -448,7 +448,7 @@ class StoryElementsTests {
         Long frodo = character(s.seriesId, "Frodo");
         Long ring = objectService.createObject(new ObjectRequest(s.seriesId, "Ring " + UUID.randomUUID(), "JEWELRY", null,
                 List.of(), List.of(s.chapterId))).block().id();
-        linkService.save(ring, frodo, null).block();
+        linkService.create(ring, new NewLinkRequest(frodo, null, null, null)).block();
 
         objectService.deleteObject(ring).block();
 

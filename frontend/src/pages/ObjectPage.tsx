@@ -198,7 +198,7 @@ export function ObjectPage() {
     try {
       const { data } = editing ? await objectApi.update(editing.id, request) : await objectApi.create(request)
       if (!editing && scope.params.characterId) {
-        await linkApi.save(data.id, scope.params.characterId, { role: 'OWNER' }).catch((err) => {
+        await linkApi.create(data.id, { otherId: scope.params.characterId, role: 'OWNER' }).catch((err) => {
           toast.error(extractApiError(err, `${data.name} was created, but couldn't be linked to its owner`))
         })
       }

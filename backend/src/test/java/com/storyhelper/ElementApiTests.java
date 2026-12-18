@@ -6,6 +6,7 @@ import com.storyhelper.model.Series;
 import com.storyhelper.repository.SeriesRepository;
 import com.storyhelper.service.BookService;
 import com.storyhelper.service.ChapterService;
+import com.storyhelper.service.ElementLinkService;
 import com.storyhelper.service.EventService;
 import com.storyhelper.service.LocationService;
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,7 @@ class ElementApiTests {
     @Autowired private ChapterService chapterService;
     @Autowired private EventService eventService;
     @Autowired private LocationService locationService;
+    @Autowired private ElementLinkService linkService;
 
     @Test
     void chaptersAndBooksTakeElementsOfAnyKind() {
@@ -118,38 +120,62 @@ class ElementApiTests {
         Long battle = eventService.createEvent(EventRequest.builder().name("Battle " + tag).type("Battle")
                 .seriesIds(List.of(seriesId)).description("Fought outside the {{Inn " + tag + "}}").build()).block().getId();
 
-        webTestClient.put().uri("/api/elements/{id}/links/{otherId}", inn, battle)
+        webTestClient.post().uri("/api/elements/{id}/links", inn)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("otherId", battle, "period", Map.of(
+                        "start", Map.of("type", "EVENT", "eventId", battle),
+                        "end", Map.of("type", "DAY", "day", 12))))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.length()").isEqualTo(1)
+                .jsonPath("$[0].linkId").exists()
                 .jsonPath("$[0].id").isEqualTo(battle.intValue())
                 .jsonPath("$[0].kind").isEqualTo("EVENT")
                 .jsonPath("$[0].type").isEqualTo("Battle")
                 .jsonPath("$[0].role").isEqualTo("HAPPENS_AT")
-                .jsonPath("$[0].notes").doesNotExist();
+                .jsonPath("$[0].notes").doesNotExist()
+                .jsonPath("$[0].sharedSeriesIds[0]").isEqualTo(seriesId.intValue())
+                .jsonPath("$[0].period.timelineSeriesId").isEqualTo(seriesId.intValue())
+                // The battle has no days yet, so its start resolves to nothing.
+                .jsonPath("$[0].period.start.type").isEqualTo("EVENT")
+                .jsonPath("$[0].period.start.name").isEqualTo("Battle " + tag)
+                .jsonPath("$[0].period.start.edge").isEqualTo("START")
+                .jsonPath("$[0].period.start.offset").isEqualTo(0)
+                .jsonPath("$[0].period.start.resolvedDay").doesNotExist()
+                .jsonPath("$[0].period.end.type").isEqualTo("DAY")
+                .jsonPath("$[0].period.end.day").isEqualTo(12)
+                .jsonPath("$[0].period.end.resolvedDay").isEqualTo(12)
+                .jsonPath("$[0].period.endsBeforeStart").isEqualTo(false);
+        Long linkId = linkService.linksOf(inn).block().get(0).linkId();
 
-        webTestClient.get().uri("/api/elements/{id}/links", battle)
+        webTestClient.put().uri("/api/elements/{id}/links/{linkId}", battle, linkId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("notes", "Outside the walls"))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$[0].id").isEqualTo(inn.intValue())
                 .jsonPath("$[0].kind").isEqualTo("LOCATION")
-                .jsonPath("$[0].role").isEqualTo("HAPPENS_AT");
+                .jsonPath("$[0].role").isEqualTo("HAPPENS_AT")
+                .jsonPath("$[0].notes").isEqualTo("Outside the walls")
+                .jsonPath("$[0].period").doesNotExist();
 
-        webTestClient.put().uri("/api/elements/{id}/links/{otherId}", battle, battle)
+        webTestClient.post().uri("/api/elements/{id}/links", battle)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("otherId", battle))
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody().jsonPath("$.message").isEqualTo("An element can't be linked to itself");
 
-        webTestClient.delete().uri("/api/elements/{id}/links/{otherId}", battle, inn)
+        webTestClient.delete().uri("/api/elements/{id}/links/{linkId}", battle, linkId)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.length()").isEqualTo(0);
-        webTestClient.delete().uri("/api/elements/{id}/links/{otherId}", battle, inn)
+        webTestClient.delete().uri("/api/elements/{id}/links/{linkId}", battle, linkId)
                 .exchange()
                 .expectStatus().isNotFound()
-                .expectBody().jsonPath("$.message").isEqualTo("Those aren't linked");
+                .expectBody().jsonPath("$.message").isEqualTo("Link not found with id: " + linkId);
 
         webTestClient.get().uri("/api/elements/{id}/references", inn)
                 .exchange()

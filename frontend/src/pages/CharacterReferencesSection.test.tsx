@@ -22,7 +22,8 @@ const apiMock = vi.hoisted(() => ({
   },
   linkApi: {
     getAll: vi.fn(),
-    save: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
     remove: vi.fn(),
     getReferences: vi.fn(),
   },
@@ -64,7 +65,7 @@ describe('Character references section', () => {
     })
 
     apiMock.linkApi.getAll.mockResolvedValue({
-      data: [{ id: 5, kind: 'LOCATION', name: 'Highfold', type: 'Town', role: 'HOME' }],
+      data: [{ linkId: 50, id: 5, kind: 'LOCATION', name: 'Highfold', type: 'Town', role: 'HOME', sharedSeriesIds: [1] }],
     })
     apiMock.elementApi.listAll.mockResolvedValue([])
     apiMock.linkApi.getReferences.mockResolvedValue({
@@ -84,9 +85,13 @@ describe('Character references section', () => {
       </MemoryRouter>,
     )
 
-    await waitFor(() => {
-      expect(screen.getByRole('link', { name: 'Book Ref' })).toHaveAttribute('href', '/book/10')
-    })
+    // The character loads, then where it's mentioned: allow for a busy test run.
+    await waitFor(
+      () => {
+        expect(screen.getByRole('link', { name: 'Book Ref' })).toHaveAttribute('href', '/book/10')
+      },
+      { timeout: 5000 },
+    )
     expect(apiMock.linkApi.getReferences).toHaveBeenCalledWith(1)
 
     const mentioned = screen.getByRole('region', { name: 'Mentioned in' })

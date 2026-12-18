@@ -14,7 +14,7 @@ const apiMock = vi.hoisted(() => ({
   characterApi: { getById: vi.fn() },
   locationApi: { getById: vi.fn() },
   calendarApi: { getForSeries: vi.fn() },
-  linkApi: { getAll: vi.fn(), save: vi.fn(), remove: vi.fn(), getReferences: vi.fn() },
+  linkApi: { getAll: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), getReferences: vi.fn() },
   elementApi: { listAll: vi.fn() },
 }))
 
@@ -106,7 +106,7 @@ describe('EventPage', () => {
         relationships: [],
       },
     })
-    apiMock.linkApi.save.mockResolvedValue({ data: [] })
+    apiMock.linkApi.create.mockResolvedValue({ data: [] })
     render(
       <MemoryRouter initialEntries={['/events?characterId=7']}>
         <Routes>
@@ -120,7 +120,7 @@ describe('EventPage', () => {
     await user.type(await screen.findByLabelText('Name'), 'Charge')
     await user.click(screen.getByRole('button', { name: 'Create Event' }))
 
-    await waitFor(() => expect(apiMock.linkApi.save).toHaveBeenCalledWith(12, 7, {}))
+    await waitFor(() => expect(apiMock.linkApi.create).toHaveBeenCalledWith(12, { otherId: 7 }))
     expect(apiMock.eventApi.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Charge', seriesIds: [1] }))
   })
 })

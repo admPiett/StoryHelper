@@ -209,7 +209,7 @@ export function EventPage() {
       // A new event made from a character's or location's events is linked to it, with the default role.
       const scopeElementId = scope.params.characterId ?? scope.params.locationId
       if (!editing && scopeElementId) {
-        await linkApi.save(data.id, scopeElementId, {}).catch((err) => {
+        await linkApi.create(data.id, { otherId: scopeElementId }).catch((err) => {
           toast.error(extractApiError(err, `${data.name} was created, but couldn't be linked`))
         })
       }

@@ -1,6 +1,6 @@
 package com.storyhelper;
 
-import com.storyhelper.dto.ElementLinkDtos.LinkRequest;
+import com.storyhelper.dto.ElementLinkDtos.NewLinkRequest;
 import com.storyhelper.dto.ElementLinkDtos.LinkedElement;
 import com.storyhelper.dto.EventDetailResponse;
 import com.storyhelper.dto.EventDetailResponse.LinkSummary;
@@ -75,8 +75,8 @@ class EventServiceTests {
     void updateReplacesFieldsAndPlacesButKeepsLinks() {
         Fixture f = fixture();
         Long id = create(request("Draft", "Misc", "2000-01-01", null).seriesIds(List.of(f.seriesId)).build());
-        linkService.save(id, f.characterId, new LinkRequest("CAUSE", "Starts it")).block();
-        linkService.save(f.locationId, id, null).block();
+        linkService.create(id, new NewLinkRequest(f.characterId, "CAUSE", "Starts it", null)).block();
+        linkService.create(f.locationId, new NewLinkRequest(id, null, null, null)).block();
 
         EventDetailResponse updated = eventService.updateEvent(id, request("Final", "War", "2000-02-01", "2000-03-01")
                 .build()).block();
@@ -150,7 +150,7 @@ class EventServiceTests {
         Long early = create(request("Early " + tag, "Beginning", "1000-01-01", null).seriesIds(List.of(f.seriesId)).build());
         Long withCharacter = create(request("Middle " + tag, "Battle", "2000-01-01", null)
                 .seriesIds(List.of(f.seriesId)).build());
-        linkService.save(f.characterId, withCharacter, null).block();
+        linkService.create(f.characterId, new NewLinkRequest(withCharacter, null, null, null)).block();
 
         assertThat(list(new EventQueryRepository.Filter(f.seriesId, null, null, null, null, null, null)))
                 .extracting(EventResponse::getId).containsExactly(early, withCharacter, late);

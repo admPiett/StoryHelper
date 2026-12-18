@@ -1,7 +1,7 @@
 package com.storyhelper;
 
 import com.storyhelper.dto.ChapterLinkRequest;
-import com.storyhelper.dto.ElementLinkDtos.LinkRequest;
+import com.storyhelper.dto.ElementLinkDtos.NewLinkRequest;
 import com.storyhelper.dto.ObjectDtos.ObjectDetailResponse;
 import com.storyhelper.dto.ObjectDtos.ObjectRequest;
 import com.storyhelper.dto.ObjectDtos.ObjectResponse;
@@ -54,8 +54,8 @@ class ObjectTests {
         ObjectDetailResponse ring = objectService.createObject(new ObjectRequest(seriesId, "  The One Ring ", "jewelry",
                 "A plain gold ring", List.of(), List.of(chapterId))).block();
         // Links can be made from either end.
-        linkService.save(ring.id(), gollum, new LinkRequest("OWNER", "Lost it")).block();
-        linkService.save(bilbo, ring.id(), new LinkRequest("CARRIER", null)).block();
+        linkService.create(ring.id(), new NewLinkRequest(gollum, "OWNER", "Lost it", null)).block();
+        linkService.create(bilbo, new NewLinkRequest(ring.id(), "CARRIER", null, null)).block();
 
         assertThat(ring.name()).isEqualTo("The One Ring");
         assertThat(ring.category()).isEqualTo("JEWELRY");
@@ -104,19 +104,19 @@ class ObjectTests {
 
         Long orcrist = objectService.createObject(request(seriesId, "Orcrist", "WEAPON")).block().id();
         Long stranger = character(other, "Stranger");
-        expectStatus(linkService.save(orcrist, stranger, null), HttpStatus.BAD_REQUEST, "\"Stranger\" belongs to a different series");
+        expectStatus(linkService.create(orcrist, new NewLinkRequest(stranger, null, null, null)), HttpStatus.BAD_REQUEST, "\"Stranger\" belongs to a different series");
         Long otherBook = bookService.createBook(other, "Elsewhere", null, 1).block().getId();
         expectStatus(objectService.createObject(new ObjectRequest(seriesId, "Glamdring", "WEAPON", null,
                 List.of(otherBook), List.of())), HttpStatus.BAD_REQUEST, "different series");
         Long me = character(seriesId, "Thorin");
-        expectStatus(linkService.save(orcrist, me, new LinkRequest("KING", null)), HttpStatus.BAD_REQUEST,
+        expectStatus(linkService.create(orcrist, new NewLinkRequest(me, "KING", null, null)), HttpStatus.BAD_REQUEST,
                 "Object–character link role must be one of: OWNER, CARRIER, CREATOR, HANDLER, OTHER");
 
         // Its characters are in its series, so it can't move to another while it has any.
-        linkService.save(me, orcrist, null).block();
+        linkService.create(me, new NewLinkRequest(orcrist, null, null, null)).block();
         expectStatus(objectService.updateObject(orcrist, request(other, "Orcrist", "WEAPON")), HttpStatus.CONFLICT,
                 "\"Orcrist\" is linked to characters in its series. Remove those links before moving it to another series.");
-        linkService.remove(orcrist, me).block();
+        linkService.remove(orcrist, linkService.linksOf(orcrist).block().get(0).linkId()).block();
         assertThat(objectService.updateObject(orcrist, request(other, "Orcrist", "WEAPON")).block().seriesId()).isEqualTo(other);
     }
 
@@ -172,7 +172,7 @@ class ObjectTests {
         Long thorin = character(seriesId, "Thorin");
         Long id = objectService.createObject(new ObjectRequest(seriesId, "Arkenstone", "ARTIFACT", null,
                 List.of(bookId), List.of())).block().id();
-        linkService.save(id, thorin, null).block();
+        linkService.create(id, new NewLinkRequest(thorin, null, null, null)).block();
 
         objectService.deleteObject(id).block();
         assertThat(linkService.linksOf(thorin).block()).isEmpty();

@@ -2,11 +2,15 @@ package com.storyhelper.service;
 
 import com.storyhelper.dto.ElementLinkDtos.LinkRequest;
 import com.storyhelper.dto.ElementLinkDtos.LinkedElement;
+import com.storyhelper.dto.ElementLinkDtos.NewLinkRequest;
+import com.storyhelper.dto.PeriodDtos.Period;
 import com.storyhelper.model.ElementKind;
 import com.storyhelper.model.ElementLinkType;
 import com.storyhelper.model.StoryElement;
 import com.storyhelper.repository.ElementLinkRepository;
 import com.storyhelper.repository.ElementSeriesRepository;
+import com.storyhelper.repository.RelationshipPeriodRepository;
+import com.storyhelper.repository.RelationshipPeriodRepository.PeriodValues;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -14,18 +18,24 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.util.function.Tuple2;
 import reactor.util.function.Tuples;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * Links between elements, such as an object and its owner, stored in {@code element_links}. Only
  * the pairs of kinds listed in {@link ElementLinkType} can be linked, each with its own roles. A link
- * is made, changed and read from either end: it's stored in its pair's direction.
+ * is made, changed and read from either end: it's stored in its pair's direction. Two elements can be
+ * linked more than once, each link with its own period ({@link PeriodService}).
  */
 @Service
 @RequiredArgsConstructor
@@ -40,6 +50,8 @@ public class ElementLinkService {
     private final ElementLinkRepository links;
     private final ElementSeriesRepository seriesLinks;
     private final ElementPlacementService placement;
+    private final RelationshipPeriodRepository periods;
+    private final PeriodService periodService;
 
     /**
      * Checks a requested role and notes against the link type. A missing role gets the type's
@@ -62,59 +74,130 @@ public class ElementLinkService {
 
     /**
      * Every link the element has, from either end: by the other element's kind, then the role's
-     * place in its pair's list, then name. 404 if there's no such element.
+     * place in its pair's list, then name, then (for an element linked more than once) when each
+     * link starts. 404 if there's no such element.
      */
     public Mono<List<LinkedElement>> linksOf(Long elementId) {
         return placement.findElement(elementId)
-                .flatMap(element -> links.findAll(elementId)
-                        .map(other -> new LinkedElement(other.id(), other.kind(), other.name(), other.type(), other.role(), other.notes()))
-                        .collectSortedList(Comparator.comparing((LinkedElement link) -> link.kind().ordinal())
-                                .thenComparing(link -> roleRank(element.kind(), link))
-                                .thenComparing(LinkedElement::name, String.CASE_INSENSITIVE_ORDER)));
+                .flatMap(element -> links.findAll(elementId).collectList()
+                        .flatMap(others -> {
+                            Set<Long> elementIds = new HashSet<>();
+                            elementIds.add(elementId);
+                            others.forEach(other -> elementIds.add(other.id()));
+                            return periods.findByElementLinks(others.stream().map(ElementLinkRepository.Other::linkId).toList())
+                                    .zipWith(seriesLinks.findSeriesIds(elementIds))
+                                    .map(found -> {
+                                        List<Long> own = found.getT2().getOrDefault(elementId, List.of());
+                                        List<LinkedElement> result = new ArrayList<>();
+                                        for (ElementLinkRepository.Other other : others) {
+                                            List<Long> shared = new ArrayList<>(found.getT2().getOrDefault(other.id(), List.of()));
+                                            shared.retainAll(own);
+                                            RelationshipPeriodRepository.Stored stored = found.getT1().get(other.linkId());
+                                            Period period = stored == null ? null : periodService.toResponse(stored);
+                                            result.add(new LinkedElement(other.linkId(), other.id(), other.kind(), other.name(),
+                                                    other.type(), other.role(), other.notes(), period, shared.stream().sorted().toList()));
+                                        }
+                                        result.sort(Comparator.comparing((LinkedElement link) -> link.kind().ordinal())
+                                                .thenComparing(link -> roleRank(element.kind(), link))
+                                                .thenComparing(LinkedElement::name, String.CASE_INSENSITIVE_ORDER)
+                                                .thenComparing(LinkedElement::id)
+                                                .thenComparing(ElementLinkService::startDay, Comparator.nullsFirst(Comparator.naturalOrder()))
+                                                .thenComparing(LinkedElement::linkId));
+                                        return result;
+                                    });
+                        }));
     }
 
     /**
-     * Links two elements, or changes the role and notes of their link. 404 for a missing element;
-     * 400 for kinds that can't be linked, an element linked to itself, a role the pair doesn't have,
-     * or two elements that each have exactly one series and don't share it.
+     * Links the element to another, with a role, notes and a period. 404 for a missing element; 400 for
+     * kinds that can't be linked, an element linked to itself, a role the pair doesn't have, two
+     * elements that each have exactly one series and don't share it, or a period that doesn't check
+     * out. Returns the element's links.
      */
     @Transactional
-    public Mono<List<LinkedElement>> save(Long elementId, Long otherId, LinkRequest request) {
+    public Mono<List<LinkedElement>> create(Long elementId, NewLinkRequest request) {
+        if (request == null || request.otherId() == null) {
+            return Mono.error(badRequest("Choose what to link to"));
+        }
+        Long otherId = request.otherId();
         if (elementId.equals(otherId)) {
             return Mono.error(badRequest("An element can't be linked to itself"));
         }
-        // Lock both, in id order, so a link can't be made while the other end moves series.
-        Long first = Math.min(elementId, otherId);
-        Long second = Math.max(elementId, otherId);
-        return placement.lockElement(first)
-                .flatMap(a -> placement.lockElement(second).map(b -> Tuples.of(a, b)))
+        return lockBoth(elementId, otherId)
                 .flatMap(locked -> {
-                    boolean elementFirst = locked.getT1().id().equals(elementId);
-                    StoryElement element = elementFirst ? locked.getT1() : locked.getT2();
-                    StoryElement other = elementFirst ? locked.getT2() : locked.getT1();
-                    ElementLinkType type = ElementLinkType.between(element.kind(), other.kind())
-                            .orElseThrow(() -> badRequest(element.kind().label() + "s can't be linked to " + other.kind().noun() + "s"));
+                    StoryElement element = locked.getT1();
+                    StoryElement other = locked.getT2();
+                    ElementLinkType type = typeBetween(element, other);
                     return Mono.defer(() -> {
-                        Details details = details(type, request == null ? null : request.role(), request == null ? null : request.notes());
+                        Details details = details(type, request.role(), request.notes());
                         boolean forward = element.kind() == type.source();
                         Long sourceId = forward ? element.id() : other.id();
                         Long targetId = forward ? other.id() : element.id();
                         return sameSeries(element, other)
-                                .then(links.save(sourceId, targetId, details.role(), details.notes()));
+                                .then(periodService.check(request.period(), element, other))
+                                .flatMap(period -> links.insert(sourceId, targetId, details.role(), details.notes())
+                                        .flatMap(linkId -> savePeriod(linkId, period)));
                     });
                 })
-                .then(linksOf(elementId));
+                .then(Mono.defer(() -> linksOf(elementId)));
     }
 
-    /** Unlinks two elements. 404 for a missing element, or if they aren't linked. */
+    /**
+     * Changes a link's role, notes and period; a missing period makes it always true. 404 if the link
+     * doesn't exist or isn't one of the element's. Returns the element's links.
+     */
     @Transactional
-    public Mono<List<LinkedElement>> remove(Long elementId, Long otherId) {
+    public Mono<List<LinkedElement>> update(Long elementId, Long linkId, LinkRequest request) {
+        LinkRequest changes = request == null ? new LinkRequest(null, null, null) : request;
+        return findLink(elementId, linkId)
+                .flatMap(link -> lockBoth(link.sourceId(), link.targetId())
+                        .flatMap(locked -> {
+                            ElementLinkType type = typeBetween(locked.getT1(), locked.getT2());
+                            return Mono.defer(() -> {
+                                Details details = details(type, changes.role(), changes.notes());
+                                return periodService.check(changes.period(), locked.getT1(), locked.getT2())
+                                        .flatMap(period -> links.update(linkId, details.role(), details.notes())
+                                                .then(periods.deleteForElementLink(linkId))
+                                                .then(savePeriod(linkId, period)));
+                            });
+                        }))
+                .then(Mono.defer(() -> linksOf(elementId)));
+    }
+
+    /** Removes one link. 404 if it doesn't exist or isn't one of the element's. Returns the element's links. */
+    @Transactional
+    public Mono<List<LinkedElement>> remove(Long elementId, Long linkId) {
+        return findLink(elementId, linkId)
+                .flatMap(link -> links.deleteById(linkId))
+                .then(Mono.defer(() -> linksOf(elementId)));
+    }
+
+    private Mono<ElementLinkRepository.Link> findLink(Long elementId, Long linkId) {
         return placement.findElement(elementId)
-                .then(placement.findElement(otherId))
-                .then(links.deleteBetween(elementId, otherId))
-                .flatMap(deleted -> deleted == 0
-                        ? Mono.<List<LinkedElement>>error(new ResponseStatusException(HttpStatus.NOT_FOUND, "Those aren't linked"))
-                        : linksOf(elementId));
+                .then(links.findById(linkId))
+                .filter(link -> link.sourceId().equals(elementId) || link.targetId().equals(elementId))
+                .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "Link not found with id: " + linkId)));
+    }
+
+    /** Locks two elements in id order, so a link can't be made while one of them moves series, and returns them in the order given. */
+    private Mono<Tuple2<StoryElement, StoryElement>> lockBoth(Long a, Long b) {
+        Long first = Math.min(a, b);
+        Long second = Math.max(a, b);
+        return placement.lockElement(first)
+                .flatMap(x -> placement.lockElement(second).map(y -> x.id().equals(a) ? Tuples.of(x, y) : Tuples.of(y, x)));
+    }
+
+    private static ElementLinkType typeBetween(StoryElement element, StoryElement other) {
+        return ElementLinkType.between(element.kind(), other.kind())
+                .orElseThrow(() -> badRequest(element.kind().label() + "s can't be linked to " + other.kind().noun() + "s"));
+    }
+
+    private Mono<Void> savePeriod(Long linkId, Optional<PeriodValues> period) {
+        return period.map(values -> periods.insertForElementLink(linkId, values)).orElse(Mono.empty());
+    }
+
+    private static Integer startDay(LinkedElement link) {
+        return link.period() == null || link.period().start() == null ? null : link.period().start().resolvedDay();
     }
 
     /** Whether the element has links to elements of the kind, e.g. an object to characters. */

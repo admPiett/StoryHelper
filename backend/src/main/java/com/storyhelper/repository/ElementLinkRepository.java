@@ -18,7 +18,8 @@ import java.util.Map;
 /**
  * Reads and writes links between elements ({@code element_links}). An element can have links of
  * several types (an event has characters and locations), so reads join the other side's kind to
- * pick one type. {@code ElementLinkService} checks pairs and roles.
+ * pick one type. Two elements can be linked more than once (for different periods), so reads by
+ * type list each linked element once. {@code ElementLinkService} checks pairs and roles.
  */
 @Repository
 @RequiredArgsConstructor
@@ -28,8 +29,12 @@ public class ElementLinkRepository {
     public record Row(Long id, String role, String notes) {
     }
 
-    /** A link seen from either end: the element at the other end, the role and notes. */
-    public record Other(Long id, ElementKind kind, String name, String type, String role, String notes) {
+    /** A link seen from either end: the link's id, the element at the other end, the role and notes. */
+    public record Other(Long linkId, Long id, ElementKind kind, String name, String type, String role, String notes) {
+    }
+
+    /** A link as stored. */
+    public record Link(Long id, Long sourceId, Long targetId, String role, String notes) {
     }
 
     private final DatabaseClient db;
@@ -47,7 +52,7 @@ public class ElementLinkRepository {
 
     /** The sources linking to a target with one type of link, e.g. the events a character is in. */
     public Flux<Long> findSourceIds(ElementLinkType type, Long targetId) {
-        return db.sql("SELECT l.source_id FROM element_links l JOIN story_elements s ON s.id = l.source_id"
+        return db.sql("SELECT DISTINCT l.source_id FROM element_links l JOIN story_elements s ON s.id = l.source_id"
                         + " WHERE l.target_id = :targetId AND s.kind = :sourceKind ORDER BY l.source_id")
                 .bind("targetId", targetId)
                 .bind("sourceKind", type.source().name())
@@ -60,7 +65,7 @@ public class ElementLinkRepository {
         if (sourceIds.isEmpty()) {
             return Mono.just(Map.of());
         }
-        return db.sql("SELECT l.source_id, l.target_id FROM element_links l JOIN story_elements t ON t.id = l.target_id"
+        return db.sql("SELECT DISTINCT l.source_id, l.target_id FROM element_links l JOIN story_elements t ON t.id = l.target_id"
                         + " WHERE l.source_id IN (:sourceIds) AND t.kind = :targetKind ORDER BY l.target_id")
                 .bind("sourceIds", sourceIds)
                 .bind("targetKind", type.target().name())
@@ -74,7 +79,7 @@ public class ElementLinkRepository {
         if (sourceIds.isEmpty()) {
             return Mono.just(Map.of());
         }
-        return db.sql("SELECT l.source_id AS id, COUNT(*) AS n FROM element_links l JOIN story_elements t ON t.id = l.target_id"
+        return db.sql("SELECT l.source_id AS id, COUNT(DISTINCT l.target_id) AS n FROM element_links l JOIN story_elements t ON t.id = l.target_id"
                         + " WHERE l.source_id IN (:sourceIds) AND t.kind = :targetKind GROUP BY l.source_id")
                 .bind("sourceIds", sourceIds)
                 .bind("targetKind", type.target().name())
@@ -88,7 +93,7 @@ public class ElementLinkRepository {
         if (sourceIds.isEmpty()) {
             return Flux.empty();
         }
-        return db.sql("SELECT l.source_id, l.target_id FROM element_links l JOIN story_elements t ON t.id = l.target_id"
+        return db.sql("SELECT DISTINCT l.source_id, l.target_id FROM element_links l JOIN story_elements t ON t.id = l.target_id"
                         + " WHERE l.source_id IN (:sourceIds) AND t.kind = :targetKind AND l.role = :role")
                 .bind("sourceIds", sourceIds)
                 .bind("targetKind", type.target().name())
@@ -99,12 +104,13 @@ public class ElementLinkRepository {
 
     /** Every link the element has, from either end, with the element at the other end. */
     public Flux<Other> findAll(Long elementId) {
-        return db.sql("SELECT e.id, e.kind, e.name, e.type, x.role, x.notes FROM ("
-                        + "SELECT target_id AS other_id, role, notes FROM element_links WHERE source_id = :id"
-                        + " UNION ALL SELECT source_id, role, notes FROM element_links WHERE target_id = :id) x"
+        return db.sql("SELECT x.link_id, e.id, e.kind, e.name, e.type, x.role, x.notes FROM ("
+                        + "SELECT id AS link_id, target_id AS other_id, role, notes FROM element_links WHERE source_id = :id"
+                        + " UNION ALL SELECT id, source_id, role, notes FROM element_links WHERE target_id = :id) x"
                         + " JOIN story_elements e ON e.id = x.other_id")
                 .bind("id", elementId)
-                .map(row -> new Other(row.get("id", Long.class), ElementKind.valueOf(row.get("kind", String.class)),
+                .map(row -> new Other(row.get("link_id", Long.class), row.get("id", Long.class),
+                        ElementKind.valueOf(row.get("kind", String.class)),
                         row.get("name", String.class), row.get("type", String.class),
                         row.get("role", String.class), row.get("notes", String.class)))
                 .all();
@@ -121,40 +127,40 @@ public class ElementLinkRepository {
                 .one();
     }
 
-    /** Inserts the link or updates its role and notes. */
-    public Mono<Void> save(Long sourceId, Long targetId, String role, String notes) {
-        return db.sql("SELECT COUNT(*) AS n FROM element_links WHERE source_id = :sourceId AND target_id = :targetId")
-                .bind("sourceId", sourceId)
-                .bind("targetId", targetId)
-                .map(row -> row.get("n", Long.class))
-                .one()
-                .flatMap(count -> {
-                    String sql = count > 0
-                            ? "UPDATE element_links SET role = :role, notes = :notes WHERE source_id = :sourceId AND target_id = :targetId"
-                            : "INSERT INTO element_links (source_id, target_id, role, notes) VALUES (:sourceId, :targetId, :role, :notes)";
-                    DatabaseClient.GenericExecuteSpec spec = db.sql(sql)
-                            .bind("sourceId", sourceId)
-                            .bind("targetId", targetId)
-                            .bind("role", role);
-                    return Bind.nullable(spec, "notes", notes, String.class).then();
-                });
+    public Mono<Link> findById(Long linkId) {
+        return db.sql("SELECT id, source_id, target_id, role, notes FROM element_links WHERE id = :id")
+                .bind("id", linkId)
+                .map(row -> new Link(row.get("id", Long.class), row.get("source_id", Long.class), row.get("target_id", Long.class),
+                        row.get("role", String.class), row.get("notes", String.class)))
+                .one();
     }
 
-    /** Deletes the link between two elements, whichever end it's stored from. */
-    public Mono<Long> deleteBetween(Long a, Long b) {
-        return db.sql("DELETE FROM element_links WHERE (source_id = :a AND target_id = :b) OR (source_id = :b AND target_id = :a)")
-                .bind("a", a)
-                .bind("b", b)
-                .fetch()
-                .rowsUpdated();
-    }
-
-    public Mono<Long> delete(Long sourceId, Long targetId) {
-        return db.sql("DELETE FROM element_links WHERE source_id = :sourceId AND target_id = :targetId")
+    /** Adds a link and returns its id. */
+    public Mono<Long> insert(Long sourceId, Long targetId, String role, String notes) {
+        DatabaseClient.GenericExecuteSpec spec = db.sql("INSERT INTO element_links (source_id, target_id, role, notes)"
+                        + " VALUES (:sourceId, :targetId, :role, :notes)")
+                .filter(statement -> statement.returnGeneratedValues("id"))
                 .bind("sourceId", sourceId)
                 .bind("targetId", targetId)
-                .fetch()
-                .rowsUpdated();
+                .bind("role", role);
+        return Bind.nullable(spec, "notes", notes, String.class).map(row -> row.get(0, Long.class)).one();
+    }
+
+    public Mono<Void> update(Long linkId, String role, String notes) {
+        DatabaseClient.GenericExecuteSpec spec = db.sql("UPDATE element_links SET role = :role, notes = :notes WHERE id = :id")
+                .bind("id", linkId)
+                .bind("role", role);
+        return Bind.nullable(spec, "notes", notes, String.class).then();
+    }
+
+    /** Adds a line to the link's notes. */
+    public Mono<Void> appendNote(Long linkId, String line) {
+        return findById(linkId).flatMap(link -> update(linkId, link.role(),
+                link.notes() == null || link.notes().isBlank() ? line : link.notes() + "\n" + line));
+    }
+
+    public Mono<Long> deleteById(Long linkId) {
+        return db.sql("DELETE FROM element_links WHERE id = :id").bind("id", linkId).fetch().rowsUpdated();
     }
 
     private static Row readRow(Readable row) {

@@ -2,6 +2,7 @@ package com.storyhelper;
 
 import com.storyhelper.dto.CharacterRequest;
 import com.storyhelper.dto.ElementLinkDtos.LinkRequest;
+import com.storyhelper.dto.ElementLinkDtos.NewLinkRequest;
 import com.storyhelper.dto.ElementLinkDtos.LinkedElement;
 import com.storyhelper.dto.EventRequest;
 import com.storyhelper.dto.LocationRequest;
@@ -65,13 +66,13 @@ class LinksAndMentionsTests {
         Long party = event("Party " + UUID.randomUUID(), seriesId);
         Long ring = object(seriesId, "Ring " + UUID.randomUUID());
 
-        linkService.save(bree, frodo, new LinkRequest("BIRTHPLACE", "Born at the inn")).block();
-        linkService.save(frodo, party, new LinkRequest("WITNESS", null)).block();
-        linkService.save(party, bree, null).block();
-        linkService.save(frodo, ring, new LinkRequest("CARRIER", null)).block();
-        linkService.save(ring, sam, new LinkRequest("OWNER", null)).block();
-        linkService.save(ring, bree, new LinkRequest("FOUND_AT", null)).block();
-        List<LinkedElement> fromParty = linkService.save(party, ring, new LinkRequest("LOST_IN", null)).block();
+        linkService.create(bree, new NewLinkRequest(frodo, "BIRTHPLACE", "Born at the inn", null)).block();
+        linkService.create(frodo, new NewLinkRequest(party, "WITNESS", null, null)).block();
+        linkService.create(party, new NewLinkRequest(bree, null, null, null)).block();
+        linkService.create(frodo, new NewLinkRequest(ring, "CARRIER", null, null)).block();
+        linkService.create(ring, new NewLinkRequest(sam, "OWNER", null, null)).block();
+        linkService.create(ring, new NewLinkRequest(bree, "FOUND_AT", null, null)).block();
+        List<LinkedElement> fromParty = linkService.create(party, new NewLinkRequest(ring, "LOST_IN", null, null)).block();
 
         // Each element sees its links by the other end's kind, then role order, then name.
         assertThat(fromParty).extracting(LinkedElement::id, LinkedElement::kind, LinkedElement::role).containsExactly(
@@ -85,13 +86,14 @@ class LinksAndMentionsTests {
         // A link is stored once, in its pair's direction, and changing it from the other end changes that row.
         assertThat(count("SELECT COUNT(*) AS n FROM element_links WHERE source_id = :a AND target_id = :b", frodo, bree)).isEqualTo(1);
         assertThat(count("SELECT COUNT(*) AS n FROM element_links WHERE source_id = :a AND target_id = :b", ring, party)).isEqualTo(1);
-        linkService.save(frodo, bree, new LinkRequest("HOME", null)).block();
+        Long birthplace = linkId(linkService.linksOf(frodo).block(), bree);
+        linkService.update(frodo, birthplace, new LinkRequest("HOME", null, null)).block();
         assertThat(linkService.linksOf(bree).block()).extracting(LinkedElement::id, LinkedElement::role, LinkedElement::notes)
                 .containsExactly(tuple(frodo, "HOME", null), tuple(party, "HAPPENS_AT", null), tuple(ring, "FOUND_AT", null));
         assertThat(count("SELECT COUNT(*) AS n FROM element_links WHERE (source_id = :a AND target_id = :b)"
                 + " OR (source_id = :b AND target_id = :a)", frodo, bree)).isEqualTo(1);
 
-        assertThat(linkService.remove(bree, frodo).block()).extracting(LinkedElement::id).containsExactly(party, ring);
+        assertThat(linkService.remove(bree, birthplace).block()).extracting(LinkedElement::id).containsExactly(party, ring);
         assertThat(linkService.linksOf(frodo).block()).extracting(LinkedElement::id).containsExactly(party, ring);
     }
 
@@ -105,16 +107,22 @@ class LinksAndMentionsTests {
         Long bree = location("Bree " + UUID.randomUUID(), seriesId);
         Long ring = object(seriesId, "Ring " + UUID.randomUUID());
 
-        expectStatus(linkService.save(frodo, sam, null), HttpStatus.BAD_REQUEST, "Characters can't be linked to characters");
-        expectStatus(linkService.save(bree, bree, null), HttpStatus.BAD_REQUEST, "An element can't be linked to itself");
-        expectStatus(linkService.save(bree, Long.MAX_VALUE, null), HttpStatus.NOT_FOUND, "Element not found with id: " + Long.MAX_VALUE);
-        expectStatus(linkService.save(bree, frodo, new LinkRequest("OWNER", null)), HttpStatus.BAD_REQUEST,
+        expectStatus(linkService.create(frodo, new NewLinkRequest(sam, null, null, null)), HttpStatus.BAD_REQUEST, "Characters can't be linked to characters");
+        expectStatus(linkService.create(bree, new NewLinkRequest(bree, null, null, null)), HttpStatus.BAD_REQUEST, "An element can't be linked to itself");
+        expectStatus(linkService.create(bree, new NewLinkRequest(Long.MAX_VALUE, null, null, null)), HttpStatus.NOT_FOUND, "Element not found with id: " + Long.MAX_VALUE);
+        expectStatus(linkService.create(bree, new NewLinkRequest(frodo, "OWNER", null, null)), HttpStatus.BAD_REQUEST,
                 "Character–location link role must be one of: HOME, BIRTHPLACE, RULES, OTHER");
         // Two elements that are each in exactly one series must share it; other kinds can be linked across series.
-        expectStatus(linkService.save(ring, stranger, null), HttpStatus.BAD_REQUEST, "\"Stranger\" belongs to a different series");
-        assertThat(linkService.save(stranger, bree, null).block()).extracting(LinkedElement::id).containsExactly(bree);
+        expectStatus(linkService.create(ring, new NewLinkRequest(stranger, null, null, null)), HttpStatus.BAD_REQUEST, "\"Stranger\" belongs to a different series");
+        List<LinkedElement> strangers = linkService.create(stranger, new NewLinkRequest(bree, null, null, null)).block();
+        assertThat(strangers).extracting(LinkedElement::id).containsExactly(bree);
 
-        expectStatus(linkService.remove(frodo, bree), HttpStatus.NOT_FOUND, "Those aren't linked");
+        // A link can only be changed or removed through one of its own ends.
+        Long strangerAtBree = strangers.get(0).linkId();
+        expectStatus(linkService.remove(frodo, strangerAtBree), HttpStatus.NOT_FOUND, "Link not found with id: " + strangerAtBree);
+        expectStatus(linkService.update(frodo, strangerAtBree, null), HttpStatus.NOT_FOUND, "Link not found");
+        expectStatus(linkService.remove(frodo, Long.MAX_VALUE), HttpStatus.NOT_FOUND, "Link not found");
+        expectStatus(linkService.create(frodo, null), HttpStatus.BAD_REQUEST, "Choose what to link to");
         expectStatus(linkService.linksOf(Long.MAX_VALUE), HttpStatus.NOT_FOUND, "Element not found");
     }
 
@@ -239,6 +247,10 @@ class LinksAndMentionsTests {
 
     private List<MentionReference> references(Long elementId) {
         return mentionService.references(elementId).block();
+    }
+
+    private static Long linkId(List<LinkedElement> links, Long otherId) {
+        return links.stream().filter(link -> link.id().equals(otherId)).findFirst().orElseThrow().linkId();
     }
 
     private long count(String query, Long a, Long b) {

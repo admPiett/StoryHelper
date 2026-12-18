@@ -266,6 +266,9 @@ export interface Chapter {
   description?: string
   purpose?: string | null
   orderNumber: number
+  /** Day numbers on its series' timeline. */
+  startDay?: number | null
+  endDay?: number | null
 }
 
 export interface ChapterRequest {
@@ -761,28 +764,94 @@ export const mentionApi = {
 
 // --- Links between elements ---
 
-/** How two elements are linked. Without a role, the pair's default is used. */
+// --- Periods: when a relationship is true ---
+
+export type BoundType = 'DAY' | 'EVENT' | 'CHAPTER'
+/** Which end of an event or chapter a bound is tied to. */
+export type BoundEdge = 'START' | 'END'
+
+/**
+ * One end of a period, as sent. DAY needs day; EVENT eventId; CHAPTER chapterId. edge defaults to the
+ * period's own end (START for its start), offset to 0. A missing bound is open.
+ */
+export interface BoundRequest {
+  type: BoundType
+  day?: number
+  eventId?: number
+  chapterId?: number
+  edge?: BoundEdge
+  offset?: number
+}
+
+/** A period as sent. timelineSeriesId can be left out when the two share one series. No bounds means always. */
+export interface PeriodRequest {
+  timelineSeriesId?: number
+  start?: BoundRequest
+  end?: BoundRequest
+}
+
+/** One end of a period as stored, and the day it falls on now: none while its event or chapter has no days. */
+export interface Bound {
+  type: BoundType
+  day?: number
+  eventId?: number
+  chapterId?: number
+  /** The event's name or the chapter's title. */
+  name?: string
+  chapterNumber?: number
+  bookTitle?: string
+  edge?: BoundEdge
+  offset?: number
+  resolvedDay?: number
+}
+
+export interface Period {
+  timelineSeriesId?: number | null
+  start?: Bound
+  end?: Bound
+  /** Both ends fall on days and the end is earlier, as when what it follows has moved. */
+  endsBeforeStart: boolean
+}
+
+// --- Links between elements ---
+
+/** A link's role, notes and period. Without a role, the pair's default is used; without a period, it's always true. */
 export interface LinkRequest {
   role?: string
   notes?: string
+  period?: PeriodRequest
 }
 
-/** A link seen from one element: the element at the other end, the role and notes. */
+export interface NewLinkRequest extends LinkRequest {
+  otherId: number
+}
+
+/**
+ * A link seen from one element: the link's id, the element at the other end, the role, notes and
+ * period. sharedSeriesIds are the series both are in: the timelines the period can be on.
+ */
 export interface LinkedElement {
+  linkId: number
   id: number
   kind: ElementKind
   name: string
   type?: string | null
   role: string
   notes?: string | null
+  period?: Period | null
+  sharedSeriesIds: number[]
 }
 
-/** Links are made, changed and read from either end; each call returns the element's links. */
+/**
+ * Links are made, changed and read from either end, and two elements can be linked more than once;
+ * each call returns the element's links.
+ */
 export const linkApi = {
   getAll: (elementId: number) => api.get<LinkedElement[]>(`/elements/${elementId}/links`),
-  save: (elementId: number, otherId: number, data: LinkRequest) =>
-    api.put<LinkedElement[]>(`/elements/${elementId}/links/${otherId}`, data),
-  remove: (elementId: number, otherId: number) => api.delete<LinkedElement[]>(`/elements/${elementId}/links/${otherId}`),
+  create: (elementId: number, data: NewLinkRequest) => api.post<LinkedElement[]>(`/elements/${elementId}/links`, data),
+  update: (elementId: number, linkId: number, data: LinkRequest) =>
+    api.put<LinkedElement[]>(`/elements/${elementId}/links/${linkId}`, data),
+  remove: (elementId: number, linkId: number) => api.delete<LinkedElement[]>(`/elements/${elementId}/links/${linkId}`),
   /** The descriptions that mention the element. */
   getReferences: (elementId: number) => api.get<MentionReference[]>(`/elements/${elementId}/references`),
 }

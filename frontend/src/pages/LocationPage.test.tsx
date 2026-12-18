@@ -10,7 +10,7 @@ const apiMock = vi.hoisted(() => ({
   seriesApi: { getAll: vi.fn() },
   bookApi: { getBySeriesId: vi.fn() },
   mentionApi: { previewDescriptionRender: vi.fn() },
-  linkApi: { getAll: vi.fn(), save: vi.fn(), remove: vi.fn(), getReferences: vi.fn() },
+  linkApi: { getAll: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), getReferences: vi.fn() },
   elementApi: { listAll: vi.fn() },
 }))
 
