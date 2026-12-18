@@ -10,7 +10,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import type { LocationDetail, LocationRequest, LocationType } from '@/lib/api'
+import type { LocationDetail, LocationRequest, LocationType, SeriesNavigationInfo } from '@/lib/api'
+import { seriesApi } from '@/lib/api'
 import { LOCATION_TYPES } from '@/lib/locations'
 
 interface LocationFormProps {
@@ -34,6 +35,25 @@ export function LocationForm({
   const [description, setDescription] = useState(location?.description ?? '')
   const [type, setType] = useState<LocationType>(location?.type ?? 'Town')
   const [error, setError] = useState<string | null>(null)
+  // Series are chosen when creating; an existing location's series are changed on its page.
+  const creating = !location
+  const [seriesIds, setSeriesIds] = useState<number[]>(defaultSeriesIds)
+  const [seriesOptions, setSeriesOptions] = useState<SeriesNavigationInfo[] | null>(null)
+
+  useEffect(() => {
+    if (!creating) return
+    let cancelled = false
+    seriesApi
+      .getAll()
+      .then(({ data }) => !cancelled && setSeriesOptions(data))
+      .catch(() => !cancelled && setSeriesOptions([]))
+    return () => {
+      cancelled = true
+    }
+  }, [creating])
+
+  const toggleSeries = (id: number, checked: boolean) =>
+    setSeriesIds((current) => (checked ? [...current, id] : current.filter((seriesId) => seriesId !== id)))
 
   useEffect(() => {
     setName(location?.name ?? '')
@@ -54,7 +74,7 @@ export function LocationForm({
       name: name.trim(),
       description: description.trim() || undefined,
       type,
-      seriesIds: location?.associatedSeries?.map((item) => item.id) ?? defaultSeriesIds,
+      seriesIds: location ? (location.associatedSeries ?? []).map((item) => item.id) : seriesIds,
       bookIds: location?.associatedBooks?.map((item) => item.id) ?? defaultBookIds,
     })
   }
@@ -86,6 +106,34 @@ export function LocationForm({
           </SelectContent>
         </Select>
       </div>
+
+      {creating && (
+        <fieldset className="space-y-1">
+          <legend className="text-sm font-medium">Series</legend>
+          {seriesOptions === null ? (
+            <p className="text-sm text-muted-foreground">Loading series…</p>
+          ) : seriesOptions.length === 0 ? (
+            <p className="text-sm text-muted-foreground">There are no series yet.</p>
+          ) : (
+            <div className="max-h-40 space-y-1 overflow-y-auto rounded-md border p-2">
+              {seriesOptions.map((series) => (
+                <label key={series.seriesId} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4"
+                    checked={seriesIds.includes(series.seriesId)}
+                    onChange={(event) => toggleSeries(series.seriesId, event.target.checked)}
+                  />
+                  {series.title}
+                </label>
+              ))}
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground">
+            A link to a character, event or object can only be given dates on a series both are in.
+          </p>
+        </fieldset>
+      )}
 
       <div className="space-y-1">
         <Label htmlFor="location-description">Description</Label>

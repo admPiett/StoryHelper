@@ -124,7 +124,8 @@ export function LocationPage() {
     try {
       const payload: LocationRequest = {
         ...request,
-        seriesIds: request.seriesIds && request.seriesIds.length > 0 ? request.seriesIds : seriesId ? [seriesId] : [],
+        // The form starts with the page's series ticked, so an empty list means none were wanted.
+        seriesIds: request.seriesIds ?? [],
         bookIds: request.bookIds && request.bookIds.length > 0 ? request.bookIds : bookId ? [bookId] : [],
       }
       const { data } = await locationApi.create(payload)

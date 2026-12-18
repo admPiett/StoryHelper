@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-18 - Series on new locations
+
+### Added
+- **The Create Location form has a Series list**, so a new location can be put in one or more series as it's made. The series the page is showing starts ticked. A link between a location and a character, event or object can only be given dates on a series both are in, so a location in no series couldn't have them. An existing location's series are still changed on its page.
+
+### Validation
+- Frontend: `tsc` PASS, `vitest` PASS (33 files, 98 tests), including new tests for the form, `vite build` PASS, ESLint shows only the 5 existing problems.
+
 ## 2026-12-18 - Relationships Over Time, phase 3 (Feature 011)
 
 ### Added
