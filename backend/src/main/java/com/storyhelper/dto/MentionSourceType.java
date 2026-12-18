@@ -1,8 +1,29 @@
 package com.storyhelper.dto;
 
+import com.storyhelper.model.ElementKind;
+
+import java.util.Optional;
+
+/** What a description with mentions belongs to: a series, book or chapter, or an element of any kind. */
 public enum MentionSourceType {
     SERIES,
     BOOK,
     CHAPTER,
-    CHARACTER
+    CHARACTER,
+    LOCATION,
+    EVENT,
+    OBJECT;
+
+    /** The source type of an element's description. */
+    public static MentionSourceType of(ElementKind kind) {
+        return valueOf(kind.name());
+    }
+
+    /** The element kind, for an element's description; empty for a series, book or chapter. */
+    public Optional<ElementKind> elementKind() {
+        return switch (this) {
+            case SERIES, BOOK, CHAPTER -> Optional.empty();
+            default -> Optional.of(ElementKind.valueOf(name()));
+        };
+    }
 }

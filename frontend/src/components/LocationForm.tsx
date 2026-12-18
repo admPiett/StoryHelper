@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
+import { MentionInput } from '@/components/MentionInput'
 import {
   Select,
   SelectContent,
@@ -89,11 +89,13 @@ export function LocationForm({
 
       <div className="space-y-1">
         <Label htmlFor="location-description">Description</Label>
-        <Textarea
+        <MentionInput
           id="location-description"
           value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          placeholder="Optional location details"
+          onChange={setDescription}
+          sourceType="LOCATION"
+          sourceId={location?.id}
+          placeholder="Optional location details. Type {{ to mention a character, place, event or object."
           className="min-h-[120px]"
         />
       </div>

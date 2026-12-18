@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { CharacterMentionInput } from '@/components/CharacterMentionInput'
+import { MentionInput } from '@/components/MentionInput'
 import { useState } from 'react'
 
 const mentionApiMock = vi.hoisted(() => ({
@@ -16,11 +16,11 @@ vi.mock('@/lib/api', async (importOriginal) => {
   }
 })
 
-describe('CharacterMentionInput', () => {
-  it('opens type-ahead on trigger and inserts selected suggestion', async () => {
+describe('MentionInput', () => {
+  it('suggests elements of every kind, says what each is, and inserts the chosen name', async () => {
     const user = userEvent.setup()
     mentionApiMock.getSuggestions.mockResolvedValue({
-      data: [{ characterId: 1, displayName: 'Aria Vale', disambiguationLabel: 'ID 1' }],
+      data: [{ elementId: 1, kind: 'LOCATION', name: 'Aria Vale', type: 'Building' }],
     })
 
     const onChange = vi.fn()
@@ -28,7 +28,7 @@ describe('CharacterMentionInput', () => {
     function Wrapper() {
       const [value, setValue] = useState('')
       return (
-        <CharacterMentionInput
+        <MentionInput
           id="description"
           value={value}
           onChange={(next) => {
@@ -36,6 +36,7 @@ describe('CharacterMentionInput', () => {
             onChange(next)
           }}
           sourceType="SERIES"
+          sourceId={7}
         />
       )
     }
@@ -47,11 +48,12 @@ describe('CharacterMentionInput', () => {
     await user.paste('{{Ar')
 
     await waitFor(() => {
-      expect(mentionApiMock.getSuggestions).toHaveBeenCalled()
+      expect(mentionApiMock.getSuggestions).toHaveBeenCalledWith('Ar', { sourceType: 'SERIES', sourceId: 7 })
       expect(screen.getByText(/aria vale/i)).toBeInTheDocument()
     })
+    expect(screen.getByText('Location · Building')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: /aria vale/i }))
+    await user.click(screen.getByRole('button', { name: /^\{\{Aria Vale\}\}/ }))
 
     expect(onChange).toHaveBeenLastCalledWith('{{Aria Vale}}')
   })

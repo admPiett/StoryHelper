@@ -41,6 +41,34 @@ public class StoryElementRepository {
                 .all();
     }
 
+    /** Elements whose names, in lower case, are among the given ones: the candidates for mentions. */
+    public Flux<StoryElement> findByLowerNames(Collection<String> lowerNames) {
+        if (lowerNames.isEmpty()) {
+            return Flux.empty();
+        }
+        return db.sql("SELECT " + COLUMNS + " FROM story_elements WHERE LOWER(name) IN (:names) ORDER BY id")
+                .bind("names", lowerNames)
+                .map(StoryElementRepository::read)
+                .all();
+    }
+
+    /**
+     * Elements whose names contain the text, ignoring case: those in one of the given series first,
+     * then by name. At most limit of them.
+     */
+    public Flux<StoryElement> findForSuggestions(String text, Collection<Long> seriesIds, int limit) {
+        String ownFirst = seriesIds.isEmpty() ? ""
+                : "CASE WHEN EXISTS (SELECT 1 FROM element_series s WHERE s.element_id = story_elements.id"
+                        + " AND s.series_id IN (:seriesIds)) THEN 0 ELSE 1 END, ";
+        DatabaseClient.GenericExecuteSpec spec = db.sql("SELECT " + COLUMNS + " FROM story_elements WHERE LOWER(name) LIKE :text"
+                        + " ORDER BY " + ownFirst + "LOWER(name), id LIMIT " + limit)
+                .bind("text", "%" + text.toLowerCase(java.util.Locale.ROOT) + "%");
+        if (!seriesIds.isEmpty()) {
+            spec = spec.bind("seriesIds", seriesIds);
+        }
+        return spec.map(StoryElementRepository::read).all();
+    }
+
     /**
      * The element, locked until the transaction ends. Changes to where an element is placed take it
      * first, so two requests placing the same element take turns instead of both adding the same
@@ -85,14 +113,21 @@ public class StoryElementRepository {
 
     /**
      * Deletes the element. The database deletes its details, its places in series, books and
-     * chapters, its links and its relationships, and clears mentions of it. Returns false if there
+     * chapters, its links and its relationships, and clears mentions of it. Mentions in its own
+     * description are deleted here. Returns false if there
      * was no element of that kind with the id.
      */
     public Mono<Boolean> delete(Long id, ElementKind kind) {
-        return db.sql("DELETE FROM story_elements WHERE id = :id AND kind = :kind")
+        // Mentions in the element's own description go with it; mentions of it are cleared by the database.
+        return db.sql("DELETE FROM element_mentions WHERE source_type = :kind AND source_id = :id"
+                        + " AND EXISTS (SELECT 1 FROM story_elements WHERE id = :id AND kind = :kind)")
                 .bind("id", id)
                 .bind("kind", kind.name())
                 .fetch().rowsUpdated()
+                .then(db.sql("DELETE FROM story_elements WHERE id = :id AND kind = :kind")
+                        .bind("id", id)
+                        .bind("kind", kind.name())
+                        .fetch().rowsUpdated())
                 .map(deleted -> deleted > 0);
     }
 

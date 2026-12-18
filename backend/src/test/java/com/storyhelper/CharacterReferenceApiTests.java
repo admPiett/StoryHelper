@@ -3,8 +3,8 @@ package com.storyhelper;
 import com.storyhelper.dto.CharacterRequest;
 import com.storyhelper.dto.CharacterResponse;
 import com.storyhelper.dto.MentionSourceType;
-import com.storyhelper.model.CharacterMention;
-import com.storyhelper.repository.CharacterMentionRepository;
+import com.storyhelper.model.ElementMention;
+import com.storyhelper.repository.ElementMentionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,11 +23,11 @@ class CharacterReferenceApiTests {
     private WebTestClient webTestClient;
 
     @Autowired
-    private CharacterMentionRepository characterMentionRepository;
+    private ElementMentionRepository elementMentionRepository;
 
     @BeforeEach
     void cleanMentions() {
-        characterMentionRepository.deleteAll().block();
+        elementMentionRepository.deleteAll().block();
     }
 
     @Test
@@ -36,17 +36,17 @@ class CharacterReferenceApiTests {
         CharacterResponse sourceCharacter = createCharacter("Source", "Character");
 
         LocalDateTime now = LocalDateTime.now();
-        List<CharacterMention> mentions = List.of(
+        List<ElementMention> mentions = List.of(
                 mention(MentionSourceType.SERIES, 1L, target.getId(), "Ref Target", now),
                 mention(MentionSourceType.BOOK, 1L, target.getId(), "Ref Target", now),
                 mention(MentionSourceType.CHAPTER, 1L, target.getId(), "Ref Target", now),
                 mention(MentionSourceType.CHARACTER, sourceCharacter.getId(), target.getId(), "Ref Target", now)
         );
 
-        characterMentionRepository.saveAll(mentions).collectList().block();
+        elementMentionRepository.saveAll(mentions).collectList().block();
 
         webTestClient.get()
-                .uri("/api/characters/{id}/references", target.getId())
+                .uri("/api/elements/{id}/references", target.getId())
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -73,11 +73,11 @@ class CharacterReferenceApiTests {
                 .getResponseBody();
     }
 
-    private CharacterMention mention(MentionSourceType type, Long sourceId, Long targetId, String text, LocalDateTime now) {
-        return CharacterMention.builder()
+    private ElementMention mention(MentionSourceType type, Long sourceId, Long targetId, String text, LocalDateTime now) {
+        return ElementMention.builder()
                 .sourceType(type.name())
                 .sourceId(sourceId)
-                .targetCharacterId(targetId)
+                .targetElementId(targetId)
                 .mentionText(text)
                 .startOffset(0)
                 .endOffset(text.length())

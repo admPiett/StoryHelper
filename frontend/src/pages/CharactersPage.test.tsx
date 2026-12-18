@@ -15,12 +15,20 @@ const apiMock = vi.hoisted(() => ({
   characterApi: {
     getAll: vi.fn(),
     getById: vi.fn(),
-    getCharacterReferences: vi.fn(),
     create: vi.fn(),
     delete: vi.fn(),
   },
   seriesApi: {
     getAll: vi.fn(),
+  },
+  linkApi: {
+    getAll: vi.fn(),
+    save: vi.fn(),
+    remove: vi.fn(),
+    getReferences: vi.fn(),
+  },
+  elementApi: {
+    listAll: vi.fn(),
   },
 }))
 
@@ -54,7 +62,9 @@ describe('CharactersPage', () => {
     apiMock.characterApi.getById.mockResolvedValue({
       data: { id: 1, seriesId: 1, firstName: 'Aria', lastName: 'Vale', biography: '', relationships: [] },
     })
-    apiMock.characterApi.getCharacterReferences.mockResolvedValue({ data: [] })
+    apiMock.linkApi.getAll.mockResolvedValue({ data: [] })
+    apiMock.linkApi.getReferences.mockResolvedValue({ data: [] })
+    apiMock.elementApi.listAll.mockResolvedValue([])
   })
 
   it('opens character edit from the standalone characters page', async () => {

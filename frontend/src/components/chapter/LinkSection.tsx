@@ -57,6 +57,14 @@ interface LinkSectionProps {
   onRemove: (targetId: number) => Promise<void>
   /** Extra buttons beside the heading. */
   actions?: React.ReactNode
+  /** Heading level, for sections inside a page's own heading. */
+  headingLevel?: 'h2' | 'h3'
+  /** What the notes are for, e.g. "How Frodo features in this chapter…". */
+  notesPlaceholder?: (name: string) => string
+  /** The notes' label for screen readers, e.g. "Notes on Frodo in this chapter". */
+  notesLabel?: (name: string) => string
+  /** The message after removing one, e.g. "Removed Frodo from this chapter". */
+  removedMessage?: (name: string) => string
 }
 
 /** One section of a Details page: what's linked, how it features in the chapter or book, and adding more. */
@@ -75,6 +83,10 @@ export function LinkSection({
   onSave,
   onRemove,
   actions,
+  headingLevel: Heading = 'h2',
+  notesPlaceholder = (name) => `How ${name} features in this ${parentNoun}…`,
+  notesLabel = (name) => `Notes on ${name} in this ${parentNoun}`,
+  removedMessage = (name) => `Removed ${name} from this ${parentNoun}`,
 }: LinkSectionProps) {
   const [candidates, setCandidates] = useState<LinkCandidate[] | null>(null)
   const [selected, setSelected] = useState('')
@@ -122,7 +134,7 @@ export function LinkSection({
   const remove = async (item: LinkedRecord) => {
     try {
       await onRemove(item.id)
-      toast(`Removed ${item.name} from this ${parentNoun}`, {
+      toast(removedMessage(item.name), {
         action: {
           label: 'Undo',
           onClick: () => {
@@ -141,9 +153,9 @@ export function LinkSection({
     <Card className="p-5" aria-labelledby={headingId} role="region">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 id={headingId} className="flex items-center gap-2 text-lg font-semibold">
+          <Heading id={headingId} className="flex items-center gap-2 text-lg font-semibold">
             {icon} {title}
-          </h2>
+          </Heading>
           <p className="text-sm text-muted-foreground">{description}</p>
         </div>
         {actions}
@@ -160,6 +172,8 @@ export function LinkSection({
               item={item}
               roles={roles}
               showImportant={showImportant}
+              notesPlaceholder={notesPlaceholder(item.name)}
+              notesLabel={notesLabel(item.name)}
               onSave={(request) =>
                 save(item.id, request).catch((err) => {
                   toast.error(extractApiError(err, `Couldn't save the ${noun}`))
@@ -230,6 +244,8 @@ function LinkedRow({
   item,
   roles,
   showImportant,
+  notesPlaceholder,
+  notesLabel,
   onSave,
   onRemove,
 }: {
@@ -237,6 +253,8 @@ function LinkedRow({
   item: LinkedRecord
   roles: RoleOption<string>[]
   showImportant: boolean
+  notesPlaceholder: string
+  notesLabel: string
   onSave: (request: ChapterLinkRequest) => Promise<void>
   onRemove: () => void
 }) {
@@ -293,7 +311,7 @@ function LinkedRow({
       </div>
       <div>
         <Label htmlFor={notesId} className="sr-only">
-          Notes on {item.name} in this {parentNoun}
+          {notesLabel}
         </Label>
         <Textarea
           id={notesId}
@@ -304,7 +322,7 @@ function LinkedRow({
               void onSave(current({}))
             }
           }}
-          placeholder={`How ${item.name} features in this ${parentNoun}…`}
+          placeholder={notesPlaceholder}
           className="min-h-[60px] text-sm"
         />
       </div>

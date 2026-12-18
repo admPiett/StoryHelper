@@ -27,6 +27,7 @@ import {
   characterApi,
   eventApi,
   extractApiError,
+  linkApi,
   locationApi,
   seriesApi,
   type StoryEvent,
@@ -62,11 +63,12 @@ function readScope(searchParams: URLSearchParams): Scope {
   return { params, key: JSON.stringify(params) }
 }
 
-const NO_LINKS: EventLinks = { seriesIds: [], bookIds: [], chapterIds: [], characterIds: [], locationIds: [] }
+const NO_LINKS: EventLinks = { seriesIds: [], bookIds: [], chapterIds: [] }
 
 /**
- * A readable name for the scope, and the links a new event starts with, so an event created
- * from a book page is already linked to that book and its series.
+ * A readable name for the scope, and the places a new event starts in, so an event created
+ * from a book page is already in that book and its series. One created from a character's or
+ * location's events is linked to it once it's saved.
  */
 async function describeScope(params: Scope['params']): Promise<{ label: string; links: EventLinks }> {
   if (params.chapterId) {
@@ -89,12 +91,12 @@ async function describeScope(params: Scope['params']): Promise<{ label: string; 
     const { data: character } = await characterApi.getById(params.characterId)
     return {
       label: `Character: ${buildCharacterDisplayName(character)}`,
-      links: { ...NO_LINKS, seriesIds: [character.seriesId], characterIds: [character.id] },
+      links: { ...NO_LINKS, seriesIds: [character.seriesId] },
     }
   }
   if (params.locationId) {
     const { data: location } = await locationApi.getById(params.locationId)
-    return { label: `Location: ${location.name}`, links: { ...NO_LINKS, locationIds: [location.id] } }
+    return { label: `Location: ${location.name}`, links: NO_LINKS }
   }
   return { label: 'All events', links: NO_LINKS }
 }
@@ -204,6 +206,13 @@ export function EventPage() {
     setIsSaving(true)
     try {
       const { data } = editing ? await eventApi.update(editing.id, request) : await eventApi.create(request)
+      // A new event made from a character's or location's events is linked to it, with the default role.
+      const scopeElementId = scope.params.characterId ?? scope.params.locationId
+      if (!editing && scopeElementId) {
+        await linkApi.save(data.id, scopeElementId, {}).catch((err) => {
+          toast.error(extractApiError(err, `${data.name} was created, but couldn't be linked`))
+        })
+      }
       closeForm()
       setDetail(data)
       selectEvent(data.id)

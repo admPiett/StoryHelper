@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
+import { MentionInput } from '@/components/MentionInput'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { EventLinksPicker, type EventLinks } from '@/components/EventLinksPicker'
 import { StoryDayInput } from '@/components/dates/StoryDayInput'
@@ -11,7 +11,7 @@ import type { SeriesNavigationInfo, StoryEventDetail, StoryEventRequest, StoryEv
 import { seriesApi } from '@/lib/api'
 import { EVENT_TYPES } from '@/lib/events'
 
-const NO_LINKS: EventLinks = { seriesIds: [], bookIds: [], chapterIds: [], characterIds: [], locationIds: [] }
+const NO_LINKS: EventLinks = { seriesIds: [], bookIds: [], chapterIds: [] }
 
 interface EventFormProps {
   /** The event being edited; omit to create one. Remount the form (via key) to switch events. */
@@ -28,8 +28,6 @@ function linksOf(event: StoryEventDetail): EventLinks {
     seriesIds: event.associatedSeries.map((link) => link.id),
     bookIds: event.associatedBooks.map((link) => link.id),
     chapterIds: event.associatedChapters.map((link) => link.id),
-    characterIds: event.characters.map((link) => link.id),
-    locationIds: event.locations.map((link) => link.id),
   }
 }
 
@@ -161,11 +159,13 @@ export function EventForm({ event, defaultLinks = NO_LINKS, isLoading, onSubmit,
 
       <div className="space-y-1">
         <Label htmlFor="event-description">Description</Label>
-        <Textarea
+        <MentionInput
           id="event-description"
           value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Optional details"
+          onChange={setDescription}
+          sourceType="EVENT"
+          sourceId={event?.id}
+          placeholder="Optional details. Type {{ to mention a character, place, event or object."
           className="min-h-[90px]"
         />
       </div>

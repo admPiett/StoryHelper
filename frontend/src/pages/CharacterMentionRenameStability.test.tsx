@@ -20,12 +20,12 @@ describe('mention rename stability rendering', () => {
     mentionApiMock.previewDescriptionRender
       .mockResolvedValueOnce({
         data: [
-          { type: 'MENTION_LINK', text: '{{Old Name}}', characterId: 77, href: '/characters/77' },
+          { type: 'MENTION_LINK', text: '{{Old Name}}', elementId: 77, kind: 'CHARACTER' },
         ],
       })
       .mockResolvedValueOnce({
         data: [
-          { type: 'MENTION_LINK', text: '{{New Identity}}', characterId: 77, href: '/characters/77' },
+          { type: 'MENTION_LINK', text: '{{New Identity}}', elementId: 77, kind: 'CHARACTER' },
         ],
       })
 

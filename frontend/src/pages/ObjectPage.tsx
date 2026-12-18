@@ -25,6 +25,7 @@ import {
   chapterApi,
   characterApi,
   extractApiError,
+  linkApi,
   objectApi,
   seriesApi,
   type StoryObject,
@@ -61,7 +62,8 @@ function readScope(searchParams: URLSearchParams): Scope {
 
 /**
  * A readable name for the scope, and what a new object starts with, so an object created from a
- * book's list is already in that book and its series.
+ * book's list is already in that book and its series. One created from a character's objects is
+ * linked to that character, as its owner, once it's saved.
  */
 async function describeScope(params: Scope['params']): Promise<{ label: string; defaults: ObjectDefaults }> {
   if (params.chapterId) {
@@ -80,7 +82,7 @@ async function describeScope(params: Scope['params']): Promise<{ label: string; 
     const { data: character } = await characterApi.getById(params.characterId)
     return {
       label: `Character: ${buildCharacterDisplayName(character)}`,
-      defaults: { seriesId: character.seriesId, characterIds: [character.id] },
+      defaults: { seriesId: character.seriesId },
     }
   }
   if (params.seriesId) {
@@ -195,6 +197,11 @@ export function ObjectPage() {
     setIsSaving(true)
     try {
       const { data } = editing ? await objectApi.update(editing.id, request) : await objectApi.create(request)
+      if (!editing && scope.params.characterId) {
+        await linkApi.save(data.id, scope.params.characterId, { role: 'OWNER' }).catch((err) => {
+          toast.error(extractApiError(err, `${data.name} was created, but couldn't be linked to its owner`))
+        })
+      }
       closeForm()
       setDetail(data)
       selectObject(data.id)

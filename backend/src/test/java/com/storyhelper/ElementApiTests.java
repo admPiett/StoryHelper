@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** The element endpoints over HTTP: the shared list, and chapter and book links for every kind. */
+/** The element endpoints over HTTP: the shared list, chapter and book links, links between elements, and mentions. */
 @SpringBootTest
 @AutoConfigureWebTestClient
 class ElementApiTests {
@@ -107,6 +107,72 @@ class ElementApiTests {
                 .exchange()
                 .expectStatus().isBadRequest()
                 .expectBody().jsonPath("$.message").isEqualTo("Kind must be one of: CHARACTER, LOCATION, EVENT, OBJECT");
+    }
+
+    @Test
+    void elementsLinkFromEitherEndAndShowWhereTheyreMentioned() {
+        Long seriesId = series();
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        Long inn = locationService.createLocation(LocationRequest.builder().name("Inn " + tag).type("Inn")
+                .seriesIds(List.of(seriesId)).build()).block().getId();
+        Long battle = eventService.createEvent(EventRequest.builder().name("Battle " + tag).type("Battle")
+                .seriesIds(List.of(seriesId)).description("Fought outside the {{Inn " + tag + "}}").build()).block().getId();
+
+        webTestClient.put().uri("/api/elements/{id}/links/{otherId}", inn, battle)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.length()").isEqualTo(1)
+                .jsonPath("$[0].id").isEqualTo(battle.intValue())
+                .jsonPath("$[0].kind").isEqualTo("EVENT")
+                .jsonPath("$[0].type").isEqualTo("Battle")
+                .jsonPath("$[0].role").isEqualTo("HAPPENS_AT")
+                .jsonPath("$[0].notes").doesNotExist();
+
+        webTestClient.get().uri("/api/elements/{id}/links", battle)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$[0].id").isEqualTo(inn.intValue())
+                .jsonPath("$[0].kind").isEqualTo("LOCATION")
+                .jsonPath("$[0].role").isEqualTo("HAPPENS_AT");
+
+        webTestClient.put().uri("/api/elements/{id}/links/{otherId}", battle, battle)
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody().jsonPath("$.message").isEqualTo("An element can't be linked to itself");
+
+        webTestClient.delete().uri("/api/elements/{id}/links/{otherId}", battle, inn)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.length()").isEqualTo(0);
+        webTestClient.delete().uri("/api/elements/{id}/links/{otherId}", battle, inn)
+                .exchange()
+                .expectStatus().isNotFound()
+                .expectBody().jsonPath("$.message").isEqualTo("Those aren't linked");
+
+        webTestClient.get().uri("/api/elements/{id}/references", inn)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.length()").isEqualTo(1)
+                .jsonPath("$[0].sourceType").isEqualTo("EVENT")
+                .jsonPath("$[0].sourceId").isEqualTo(battle.intValue())
+                .jsonPath("$[0].sourceTitle").isEqualTo("Battle " + tag);
+        webTestClient.get().uri("/api/elements/{id}/references", Long.MAX_VALUE)
+                .exchange()
+                .expectStatus().isNotFound();
+
+        webTestClient.get().uri(uri -> uri.path("/api/mentions/suggestions").queryParam("q", "inn " + tag)
+                        .queryParam("sourceType", "EVENT").queryParam("sourceId", battle).build())
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.length()").isEqualTo(1)
+                .jsonPath("$[0].elementId").isEqualTo(inn.intValue())
+                .jsonPath("$[0].kind").isEqualTo("LOCATION")
+                .jsonPath("$[0].name").isEqualTo("Inn " + tag)
+                .jsonPath("$[0].type").isEqualTo("Inn");
     }
 
     private Long series() {

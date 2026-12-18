@@ -3,7 +3,7 @@ import { extractApiError, mentionApi, type SeriesRequest } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { CharacterMentionInput } from '@/components/CharacterMentionInput'
+import { MentionInput } from '@/components/MentionInput'
 
 interface SeriesFormProps {
   isLoading?: boolean
@@ -62,7 +62,7 @@ export function SeriesForm({ isLoading, onSubmit, onCancel }: SeriesFormProps) {
 
       <div className="space-y-1">
         <Label htmlFor="series-description">Description</Label>
-        <CharacterMentionInput
+        <MentionInput
           id="series-description"
           value={description}
           onChange={setDescription}

@@ -108,9 +108,12 @@ The UI will be available at `http://localhost:5173`.
 | GET    | `/api/chapters/{id}/documents/{outline\|text}/versions/{versionId}` | One version, with its content |
 | POST   | `/api/chapters/{id}/documents/{outline\|text}/versions/{versionId}/restore` | Replace the draft with that version |
 | GET    | `/api/elements`                            | List characters, events, locations and objects together, by name: `{ id, kind, name, type, seriesIds }` (filters: `kind`, repeated or comma-separated, `seriesId`, `bookId`, `chapterId`, `search`; paged with `page`, `size`) |
+| GET    | `/api/elements/{id}/links`                 | The element's links, read from its end: `[{ id, kind, name, type, role, notes }]`, by kind, then role, then name |
+| PUT    | `/api/elements/{id}/links/{otherId}`       | Link two elements, or change a link: `{ "role", "notes" }`, both optional (no role means the pair's default). Works from either end. 400 if the kinds can't be linked, the role isn't one of the pair's, or two single-series elements are in different series. Returns the element's links |
+| DELETE | `/api/elements/{id}/links/{otherId}`       | Unlink two elements, from either end. Returns the element's links |
+| GET    | `/api/elements/{id}/references`            | Where the element is mentioned: `[{ sourceType, sourceId, sourceTitle, excerpt }]`, one per description |
 | GET    | `/api/characters`                          | List all (optional `?search=`) |
 | GET    | `/api/characters/{id}`                     | Get by ID                      |
-| GET    | `/api/characters/{id}/references`          | List mention sources referencing this character |
 | GET    | `/api/characters?seriesId={id}`            | List characters in a series |
 | GET    | `/api/characters/by-book/{bookId}`         | List characters associated with a book |
 | POST   | `/api/characters`                          | Create character               |
@@ -122,9 +125,9 @@ The UI will be available at `http://localhost:5173`.
 | DELETE | `/api/characters/{charId}/books/{bookId}` | Remove character from book |
 | POST   | `/api/characters/{charId}/chapters/{chapterId}` | Associate character to chapter |
 | DELETE | `/api/characters/{charId}/chapters/{chapterId}` | Remove character from chapter |
-| GET    | `/api/mentions/suggestions?q={text}`       | Mention type-ahead suggestions |
-| POST   | `/api/descriptions/mentions/resolve`       | Resolve mention tokens to character IDs |
-| POST   | `/api/descriptions/preview-render`         | Preview rendered mention segments |
+| GET    | `/api/mentions/suggestions?q={text}&sourceType={type}&sourceId={id}` | Mention type-ahead: `[{ elementId, kind, name, type }]`, up to 10. With a source (`SERIES`, `BOOK`, `CHAPTER` or an element kind, and its id), elements in the source's series come first |
+| POST   | `/api/descriptions/mentions/resolve`       | Resolve mention tokens to element ids |
+| POST   | `/api/descriptions/preview-render`         | Preview rendered mention segments: `{ type, text, elementId, kind }` |
 | GET    | `/api/locations`                           | List locations (supports `seriesId`, `bookId`, `type`, `search`) |
 | GET    | `/api/locations/{id}`                      | Get location detail with containment + associations |
 | POST   | `/api/locations`                           | Create location |
@@ -140,8 +143,8 @@ The UI will be available at `http://localhost:5173`.
 | DELETE | `/api/locations/{id}/books/{bookId}`       | Remove location from book |
 | GET    | `/api/events`                              | List events in timeline order (filters: `seriesId`, `bookId`, `chapterId`, `characterId`, `locationId`, `type`, `search`; paged with `page`, `size`) |
 | GET    | `/api/events/{id}`                         | Get event detail with links and relationships |
-| POST   | `/api/events`                              | Create event, including its series/book/chapter/character/location links. Optional `startDay`/`endDay` are on the timeline of `timelineSeriesId`, a linked series (may be left out when only one is linked) |
-| PUT    | `/api/events/{id}`                         | Update event; the link lists replace the current links |
+| POST   | `/api/events`                              | Create event, with the series, books and chapters it's in (`seriesIds`, `bookIds`, `chapterIds`). Optional `startDay`/`endDay` are on the timeline of `timelineSeriesId`, a linked series (may be left out when only one is linked). Characters and locations are linked with `/api/elements/{id}/links` |
+| PUT    | `/api/events/{id}`                         | Update event; the series, book and chapter lists replace the current ones. Its links to characters, locations and objects are kept |
 | DELETE | `/api/events/{id}`                         | Delete event (soft delete; removes its links and relationships) |
 | POST   | `/api/events/{id}/relationships`           | Relate to another event: `{ "kind": "CAUSED_BY", "targetEventId": 2 }` |
 | DELETE | `/api/events/relationships/{relationshipId}` | Remove a relationship |
@@ -149,9 +152,9 @@ The UI will be available at `http://localhost:5173`.
 | POST   | `/api/series/{id}/calendars`               | Create the series' calendar (409 if it has one): `{ "name", "yearSuffix", "months": [{ "name", "days" }], "weekdays": ["…"], "dayZero": { "year", "month", "day" }, "dayZeroWeekday": 0 }` |
 | GET/PUT/DELETE | `/api/calendars/{id}`              | Read, replace or delete a calendar. Deleting keeps every date, which shows as a day number again |
 | GET    | `/api/objects`                             | List objects by name (filters: `seriesId`, `bookId`, `chapterId`, `characterId`, `category`, `search`; paged with `page`, `size`) |
-| GET    | `/api/objects/{id}`                        | Get an object with its characters, books and chapters |
-| POST   | `/api/objects`                             | Create an object: `{ "seriesId", "name", "category", "description", "characters": [{ "characterId", "role", "notes" }], "bookIds": [], "chapterIds": [] }` |
-| PUT    | `/api/objects/{id}`                        | Replace an object; books and chapters already linked keep their role, key flag and notes |
+| GET    | `/api/objects/{id}`                        | Get an object with its books and chapters |
+| POST   | `/api/objects`                             | Create an object: `{ "seriesId", "name", "category", "description", "bookIds": [], "chapterIds": [] }`. Characters are linked with `/api/elements/{id}/links` |
+| PUT    | `/api/objects/{id}`                        | Replace an object; books and chapters already linked keep their role, key flag and notes. 409 when moving it to another series while it's linked to characters |
 | DELETE | `/api/objects/{id}`                        | Delete an object and its links |
 
 ---
@@ -240,7 +243,7 @@ A series has at most one calendar for now. Because dates are stored as day numbe
 Objects are the things in a story: a ring, a sword, a ship, a horse. They're at `/objects`, from the sidebar, and from **Objects** buttons on series, book and character pages.
 
 - Each object belongs to one series and has one category: Weapon, Armor, Jewelry, Artifact, Tool, Document, Clothing, Vehicle, **Animal** or Other. Names are unique within a series.
-- Characters are tied to an object with a role (Owner, Carrier, Creator, Rider/handler, Other) and notes. An object can have many owners over time.
+- Characters are tied to an object with a role (Owner, Carrier, Creator, Rider/handler, Other) and notes, in the object's **Characters** links section. An object can have many owners over time. An object can only move to another series once it has no characters.
 - Objects appear in books and chapters, with a role (Appears, Used, Mentioned), notes and a key flag, on each chapter's and book's **Details** page. Key objects show on the overview. An object in a chapter is in its book too.
 
 ## Locations
@@ -263,26 +266,44 @@ Capabilities:
 
 ---
 
+## Links
+
+Characters, locations, events and objects can be linked to each other. Each one's page has a **Links** section for each kind it can be linked to. A link made on one page shows on the other's page too, read from that end.
+
+| Pair | Roles (read from each end) |
+|---|---|
+| Event – character | Involves / Takes part in, Caused by / Causes, Witnessed by / Witnesses, Death of / Dies in |
+| Event – location | Happens at / Scene of |
+| Object – character | Owner / Owns, Carrier / Carries, Creator / Made, Rider/handler / Rides/handles, Other |
+| Character – location | Lives at / Home of, Born in / Birthplace of, Rules / Ruled by, Other |
+| Object – location | Kept at / Keeps, Made at / Made here, Found at / Found here, Other |
+| Object – event | Used in / Uses, Made in / Makes, Lost in / Loses, Destroyed in / Destroys, Other |
+
+- Each link has one role and notes. The first role listed is the default.
+- Two elements that are each in one series, such as a character and an object, can only be linked when they're in the same series.
+- An event or object made from a character's (or location's) list is linked to it when it's saved.
+
+---
+
 ## Mentions
 
-Description fields for series, books, chapters, and characters support mention syntax.
+The descriptions of series, books, chapters, characters, locations, events and objects can mention any character, location, event or object.
 
 Authoring:
 
-- Type `{{` to open character type-ahead suggestions.
+- Type `{{` to open type-ahead suggestions. Each shows what it is, such as "Location · Town". Those in the description's own series come first.
 - Select a suggestion to insert a token like `{{Captain Aria Vale}}`.
-- On save, valid mentions are resolved to immutable character IDs.
+- On save, each mention is resolved to an element id. A name is looked for in the description's own series first, then everywhere. If two elements share the name at the same step, the save is refused until one is renamed; a name that matches nothing is refused too.
 
 Rendering:
 
-- Valid mentions render as clickable links to the characters page context.
+- Valid mentions render as links to the element's page.
 - Invalid or partial tokens (for example `{{` without closing) remain plain text.
-- If a linked character becomes unavailable, the mention remains visible and is rendered as a non-clickable missing reference.
+- If a mentioned element is deleted, the mention remains visible and is rendered as a non-clickable missing reference. Deleting an element also deletes the mentions in its own description.
 
 Reverse references:
 
-- Each character view includes a references section showing where that character is mentioned.
-- Reference entries are grouped/labeled by source type (series, book, chapter, character).
+- Every character, location, event and object page has a **Mentioned In** section showing where it's mentioned, grouped by what the description belongs to, with links to each.
 
 ---
 
@@ -296,25 +317,25 @@ Characters, locations, events and objects are all **story elements**. Each eleme
 What elements share:
 
 - **Places in the story.** `element_series`, `element_books` and `element_chapters` record which series, books and chapters an element is in. Book and chapter links have a role, a key flag and notes. `ElementPlacementService` keeps the rules from [Story Hierarchy](#story-hierarchy) for every kind.
-- **Links between elements.** `element_links` holds links between kinds, such as an object and its owner. Only the pairs listed in `ElementLinkType` can be linked, each with its own roles.
-- **Mentions.** `element_mentions` can point at any element. Resolving mentions still covers characters only.
-- **Deleting.** Deleting an element deletes its `story_elements` row. The database then removes its details, places, links and relationships, and clears mentions of it.
+- **Links between elements.** `element_links` holds links between kinds, such as an object and its owner. Only the pairs listed in `ElementLinkType` can be linked, each with its own roles. A link is stored once, from the pair's source kind, and read from both ends. `ElementLinkService` keeps the rules.
+- **Mentions.** `element_mentions` records the mentions in every description, each pointing at an element of any kind. `MentionResolver` finds the element a name means: in the description's own series first, then everywhere.
+- **Deleting.** Deleting an element deletes its `story_elements` row and the mentions in its description. The database then removes its details, places, links and relationships, and clears mentions of it.
 
 Relationships within a kind keep their own tables: `character_relationships`, `location_containment` and `event_relationships`. Their keys point at the details tables, so they can only join two elements of that kind.
 
 Each kind is defined once, in `ElementKind`: its label, its types, how many series it can be in, whether it must stay in at least one book, its roles in books and chapters (and the default), whether book and chapter links have a key flag, and where its names must be unique. The shared endpoints, `GET /api/elements` and `/elements/{elementId}` on chapters and books, read these rules, so they take any kind.
 
-The frontend describes the same kinds for the screens in `frontend/src/lib/kinds.ts`: each kind's labels, icon, page, type and role labels, and what its overview card shows. The Details sections, their pickers and the overview cards of chapter and book pages are built from that list.
+The frontend describes the same kinds for the screens in `frontend/src/lib/kinds.ts`: each kind's labels, icon, page, type and role labels, and what its overview card shows. The Details sections, their pickers and the overview cards of chapter and book pages are built from that list. `frontend/src/lib/links.ts` lists the same pairs as `ElementLinkType`, with how each role reads from either end; the **Links** sections on element pages are built from it.
 
 ### Adding a kind
 
 1. Add the kind to `ElementKind`.
 2. Write a migration that creates its details table, like `story_objects` in `V1__story_elements.sql`: an `element_id` primary key, a `kind` column fixed by a `DEFAULT` and a `CHECK`, and a foreign key on `(element_id, kind)` to `story_elements (id, kind)` with `ON DELETE CASCADE`. No existing table changes.
 3. Add a store like `StoryObjectRepository`, which reads the element and details rows with one join and writes both, and a service for the kind's own rules. Places in the story, links and deleting come from the shared code.
-4. To link it to other kinds, add the pairs to `ElementLinkType`.
-5. Add it to the `ElementKind` type in `frontend/src/lib/api.ts` and to `KINDS` in `frontend/src/lib/kinds.ts`. The chapter and book pages then show it with no other changes.
+4. To link it to other kinds, add the pairs to `ElementLinkType`, and to `LINK_PAIRS` in `frontend/src/lib/links.ts`.
+5. Add it to the `ElementKind` type in `frontend/src/lib/api.ts`, to `MentionSourceType` in the backend, and to `KINDS` in `frontend/src/lib/kinds.ts`. The chapter and book pages then show it with no other changes, and it can be mentioned.
 
-The kind's own list page and form are still written for it.
+The kind's own list page and form are still written for it. Its page gets links and mentions from `ElementLinks` and `MentionReferences`, and its description field from `MentionInput` and `MentionText`.
 
 ### Changing the schema
 

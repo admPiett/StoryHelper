@@ -10,8 +10,8 @@ import type { BookPage } from '@/lib/api'
 
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }))
 vi.mock('@/components/MentionText', () => ({ MentionText: ({ text }: { text?: string }) => <p>{text}</p> }))
-vi.mock('@/components/CharacterMentionInput', () => ({
-  CharacterMentionInput: ({ id, value, onChange }: { id?: string; value: string; onChange: (value: string) => void }) => (
+vi.mock('@/components/MentionInput', () => ({
+  MentionInput: ({ id, value, onChange }: { id?: string; value: string; onChange: (value: string) => void }) => (
     <textarea id={id} value={value} onChange={(event) => onChange(event.target.value)} />
   ),
 }))

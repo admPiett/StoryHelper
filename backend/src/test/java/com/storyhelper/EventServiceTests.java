@@ -1,5 +1,7 @@
 package com.storyhelper;
 
+import com.storyhelper.dto.ElementLinkDtos.LinkRequest;
+import com.storyhelper.dto.ElementLinkDtos.LinkedElement;
 import com.storyhelper.dto.EventDetailResponse;
 import com.storyhelper.dto.EventDetailResponse.LinkSummary;
 import com.storyhelper.dto.EventDetailResponse.RelationshipDetail;
@@ -18,6 +20,7 @@ import com.storyhelper.repository.CharacterRepository;
 import com.storyhelper.repository.EventQueryRepository;
 import com.storyhelper.repository.LocationRepository;
 import com.storyhelper.repository.SeriesRepository;
+import com.storyhelper.service.ElementLinkService;
 import com.storyhelper.service.EventRelationshipService;
 import com.storyhelper.service.EventService;
 import org.junit.jupiter.api.Test;
@@ -40,6 +43,7 @@ import static org.assertj.core.api.Assertions.tuple;
 class EventServiceTests {
 
     @Autowired private EventService eventService;
+    @Autowired private ElementLinkService linkService;
     @Autowired private EventRelationshipService relationshipService;
     @Autowired private SeriesRepository seriesRepository;
     @Autowired private BookRepository bookRepository;
@@ -50,11 +54,10 @@ class EventServiceTests {
     // --- CRUD and field validation ---
 
     @Test
-    void createsAnEventWithAllItsLinks() {
+    void createsAnEventInItsSeriesBooksAndChapters() {
         Fixture f = fixture();
         EventDetailResponse event = eventService.createEvent(request("Battle of the Hornburg", "Battle", "3019-03-03", "3019-03-04")
                 .seriesIds(List.of(f.seriesId)).bookIds(List.of(f.bookId)).chapterIds(List.of(f.chapterId))
-                .characterIds(List.of(f.characterId)).locationIds(List.of(f.locationId))
                 .build()).block();
 
         assertThat(event.getName()).isEqualTo("Battle of the Hornburg");
@@ -65,25 +68,25 @@ class EventServiceTests {
                 .containsExactly(tuple(f.bookId, f.seriesId));
         assertThat(event.getAssociatedChapters()).extracting(LinkSummary::getId, LinkSummary::getParentId)
                 .containsExactly(tuple(f.chapterId, f.bookId));
-        assertThat(event.getCharacters()).extracting(LinkSummary::getTitle).containsExactly("King Théoden");
-        assertThat(event.getLocations()).extracting(LinkSummary::getId).containsExactly(f.locationId);
         assertThat(event.getRelationships()).isEmpty();
     }
 
     @Test
-    void updateReplacesFieldsAndLinks() {
+    void updateReplacesFieldsAndPlacesButKeepsLinks() {
         Fixture f = fixture();
-        Long id = create(request("Draft", "Misc", "2000-01-01", null)
-                .seriesIds(List.of(f.seriesId)).characterIds(List.of(f.characterId)).build());
+        Long id = create(request("Draft", "Misc", "2000-01-01", null).seriesIds(List.of(f.seriesId)).build());
+        linkService.save(id, f.characterId, new LinkRequest("CAUSE", "Starts it")).block();
+        linkService.save(f.locationId, id, null).block();
 
         EventDetailResponse updated = eventService.updateEvent(id, request("Final", "War", "2000-02-01", "2000-03-01")
-                .locationIds(List.of(f.locationId)).build()).block();
+                .build()).block();
 
         assertThat(updated.getName()).isEqualTo("Final");
         assertThat(updated.getType()).isEqualTo("War");
         assertThat(updated.getAssociatedSeries()).extracting(LinkSummary::getId).containsExactly(timelineSeries());
-        assertThat(updated.getCharacters()).isEmpty();
-        assertThat(updated.getLocations()).extracting(LinkSummary::getId).containsExactly(f.locationId);
+        // Links are made from either end, apart from the form, so saving the form keeps them.
+        assertThat(linkService.linksOf(id).block()).extracting(LinkedElement::id, LinkedElement::role, LinkedElement::notes)
+                .containsExactly(tuple(f.characterId, "CAUSE", "Starts it"), tuple(f.locationId, "HAPPENS_AT", null));
     }
 
     @Test
@@ -133,8 +136,8 @@ class EventServiceTests {
     @Test
     void linksToMissingRecordsAreRejected() {
         expectStatus(eventService.createEvent(request("Ghost", "Misc", "2000-01-01", null)
-                        .characterIds(List.of(Long.MAX_VALUE)).build()),
-                HttpStatus.BAD_REQUEST, "Character not found");
+                        .bookIds(List.of(Long.MAX_VALUE)).build()),
+                HttpStatus.BAD_REQUEST, "Book not found");
     }
 
     // --- Listing ---
@@ -146,7 +149,8 @@ class EventServiceTests {
         Long late = create(request("Late " + tag, "Ending", "3020-01-01", null).seriesIds(List.of(f.seriesId)).build());
         Long early = create(request("Early " + tag, "Beginning", "1000-01-01", null).seriesIds(List.of(f.seriesId)).build());
         Long withCharacter = create(request("Middle " + tag, "Battle", "2000-01-01", null)
-                .seriesIds(List.of(f.seriesId)).characterIds(List.of(f.characterId)).build());
+                .seriesIds(List.of(f.seriesId)).build());
+        linkService.save(f.characterId, withCharacter, null).block();
 
         assertThat(list(new EventQueryRepository.Filter(f.seriesId, null, null, null, null, null, null)))
                 .extracting(EventResponse::getId).containsExactly(early, withCharacter, late);

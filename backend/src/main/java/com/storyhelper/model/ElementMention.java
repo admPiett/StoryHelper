@@ -15,11 +15,11 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 /**
- * A {{Name}} mention in a description, stored in {@code element_mentions}. The target can be any
- * story element; for now mentions are only resolved to characters.
+ * A {{Name}} mention in a description, stored in {@code element_mentions}. The target can be an
+ * element of any kind; see {@code MentionResolver} for how a name is matched.
  */
 @Table("element_mentions")
-public class CharacterMention {
+public class ElementMention {
 
     @Id
     private Long id;
@@ -32,7 +32,7 @@ public class CharacterMention {
 
     /** The mentioned element; null once it has been deleted. */
     @Column("target_element_id")
-    private Long targetCharacterId;
+    private Long targetElementId;
 
     @Column("mention_text")
     private String mentionText;

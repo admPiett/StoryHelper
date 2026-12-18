@@ -1,5 +1,6 @@
 package com.storyhelper.service;
 
+import com.storyhelper.dto.MentionSourceType;
 import com.storyhelper.dto.LocationAssociationResponse;
 import com.storyhelper.dto.LocationContainmentResponse;
 import com.storyhelper.dto.LocationCycleCheckResponse;
@@ -50,6 +51,7 @@ public class LocationService {
     private final LocationContainmentService locationContainmentService;
     private final SeriesRepository seriesRepository;
     private final BookRepository bookRepository;
+    private final MentionService mentionService;
 
     public Mono<PaginatedResponse<LocationResponse>> getLocations(Integer page, Integer size, Long seriesId, Long bookId, String type, String search) {
         int safePage = page == null || page < 0 ? 0 : page;
@@ -85,6 +87,11 @@ public class LocationService {
                 .flatMap(this::toLocationDetailResponse);
     }
 
+    /** The description's {{mentions}}, which must each name an element. */
+    private Mono<Void> saveMentions(Location location) {
+        return mentionService.replaceSourceMentions(MentionSourceType.LOCATION, location.getId(), location.getDescription()).then();
+    }
+
     /** The series and books asked for, plus the series of those books; the name must be free in all of them. */
     @Transactional
     public Mono<LocationDetailResponse> createLocation(LocationRequest request) {
@@ -95,7 +102,9 @@ public class LocationService {
                 .flatMap(target -> locationAssociationValidator.validateNameUniqueness(request.getName(),
                                 new ArrayList<>(target.seriesIds()), new ArrayList<>(target.bookIds()), null)
                         .then(saveNewLocation(request))
-                        .flatMap(location -> placement.apply(ElementKind.LOCATION, location.getId(), target).thenReturn(location)))
+                        .flatMap(location -> placement.apply(ElementKind.LOCATION, location.getId(), target)
+                                .then(saveMentions(location))
+                                .thenReturn(location)))
                 .flatMap(this::toLocationDetailResponse);
     }
 
@@ -114,7 +123,9 @@ public class LocationService {
                         .flatMap(target -> locationAssociationValidator.validateNameUniqueness(request.getName(),
                                         new ArrayList<>(target.seriesIds()), new ArrayList<>(target.bookIds()), id)
                                 .then(updateExistingLocation(existing, request))
-                                .flatMap(location -> placement.apply(ElementKind.LOCATION, id, target).thenReturn(location))))
+                                .flatMap(location -> placement.apply(ElementKind.LOCATION, id, target)
+                                        .then(saveMentions(location))
+                                        .thenReturn(location))))
                 .flatMap(this::toLocationDetailResponse);
     }
 

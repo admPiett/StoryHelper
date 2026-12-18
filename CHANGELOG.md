@@ -1,5 +1,33 @@
 # Changelog
 
+## 2026-12-18 - Story Elements, phase 3 (Feature 010)
+
+### Added
+- **More kinds can be linked**: a character to a location (Lives at, Born in, Rules, Other), an object to a location (Kept at, Made at, Found at, Other) and an object to an event (Used in, Made in, Lost in, Destroyed in, Other). These join event–character, event–location and object–character.
+- **Every character, location, event and object page has Links sections**, one for each kind it can be linked to, where links are added, given a role and notes, and removed. A link shows on both elements' pages, and each role reads the right way from either end: "Lives at" on the character's page is "Home of" on the location's.
+- Link endpoints for every kind: `GET /api/elements/{id}/links`, and `PUT` and `DELETE` on `/api/elements/{id}/links/{otherId}`, which work from either end.
+- **Mentions can name any character, location, event or object**, and the descriptions of locations, events and objects can contain mentions too. A name is looked for in the description's own series first, then everywhere; when two elements share it at the same step, the save is refused with a message asking to rename one.
+- Mention suggestions show what each one is, such as "Location · Town", and list those in the description's own series first.
+- **Every element's page has a Mentioned In section**, with links to each series, book, chapter or element that mentions it: `GET /api/elements/{id}/references`.
+- Locations open from the address: `/locations?location={id}`, which is where mention and link links to a location go.
+
+### Changed
+- **Event links have roles**: an event's characters take part in it, cause it, witness it or die in it, and its location is where it happens. Existing event links become "Involves" (characters) and "Happens at" (locations) when the backend starts.
+- **Links are edited only in Links sections.** The event form no longer has character and location lists, and the object form no longer has a characters section. An event or object made from a character's (or location's) list is linked to it when it's saved; an object made from a character's list is linked as owned by them.
+- API changes:
+  - `POST`/`PUT /api/events` no longer take `characterIds` and `locationIds`, and the event detail no longer has `characters` and `locations`. Saving an event keeps its links. The event list still has `characterIds` and `locationIds`.
+  - `POST`/`PUT /api/objects` no longer take `characters`, and the object detail no longer has `characters`. Moving an object to another series is refused (409) while it's linked to characters.
+  - `GET /api/characters/{id}/references` is replaced by `GET /api/elements/{id}/references`, whose items have the source's type, id, title and an excerpt.
+  - Mention suggestions take the description's `sourceType` and `sourceId`, and answer `{ elementId, kind, name, type }`. Resolved mentions and rendered segments carry `elementId` and `kind` in place of `characterId`.
+- Deleting an element deletes the mentions in its own description.
+
+### Fixed
+- A new character's biography mentions are now saved when the character is created, not only when it's next updated.
+
+### Validation
+- Backend: `mvn test` PASS (128 tests, 0 failures), including new tests for linking every pair from either end, the links that are refused, the order mentions are looked up in, mentions in every kind's description, and the links and references endpoints.
+- Frontend: `tsc` PASS, `vitest` PASS (27 files, 75 tests), including new tests for role labels from either end, the Links section, the location page's address and the Mentioned In section, `vite build` PASS, ESLint shows only the 5 existing problems.
+
 ## 2026-12-17 - Story Elements, phase 2 (Feature 010)
 
 ### Added

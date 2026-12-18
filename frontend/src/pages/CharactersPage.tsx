@@ -21,7 +21,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import type { Character, CharacterReferenceItem, CharacterRequest, SeriesNavigationInfo } from '@/lib/api'
+import type { Character, CharacterRequest, SeriesNavigationInfo } from '@/lib/api'
 import { characterApi, extractApiError, isNotFoundApiError, seriesApi } from '@/lib/api'
 import { CharacterCard } from '@/components/CharacterCard'
 import { CharacterDetailView, type CharacterDetailStatus } from '@/components/CharacterDetailView'
@@ -42,7 +42,6 @@ export function CharactersPage() {
   const [detailStatus, setDetailStatus] = useState<CharacterDetailStatus>('loading')
   const [detailCharacter, setDetailCharacter] = useState<Character | undefined>()
   const [detailReloadKey, setDetailReloadKey] = useState(0)
-  const [referenceItems, setReferenceItems] = useState<CharacterReferenceItem[]>([])
   const [seriesOptions, setSeriesOptions] = useState<SeriesNavigationInfo[]>([])
 
   // Dialogs
@@ -84,13 +83,11 @@ export function CharactersPage() {
   useEffect(() => {
     if (!showsDetailRoute) {
       setDetailCharacter(undefined)
-      setReferenceItems([])
       return
     }
 
     if (activeCharacterId == null) {
       setDetailCharacter(undefined)
-      setReferenceItems([])
       setDetailStatus('not-found')
       return
     }
@@ -121,7 +118,6 @@ export function CharactersPage() {
         }
 
         setDetailCharacter(undefined)
-        setReferenceItems([])
         setDetailStatus(isNotFoundApiError(err) ? 'not-found' : 'error')
         if (!isNotFoundApiError(err)) {
           toast.error(extractApiError(err, 'Failed to load character details'))
@@ -134,33 +130,6 @@ export function CharactersPage() {
       cancelled = true
     }
   }, [activeCharacterId, detailReloadKey, showsDetailRoute])
-
-  useEffect(() => {
-    if (detailStatus !== 'ready' || !detailCharacter) {
-      setReferenceItems([])
-      return
-    }
-
-    let cancelled = false
-    const loadReferences = async () => {
-      try {
-        const { data } = await characterApi.getCharacterReferences(detailCharacter.id)
-        if (!cancelled) {
-          setReferenceItems(data)
-        }
-      } catch (err) {
-        if (!cancelled) {
-          toast.error(extractApiError(err, 'Failed to load character references'))
-          setReferenceItems([])
-        }
-      }
-    }
-
-    void loadReferences()
-    return () => {
-      cancelled = true
-    }
-  }, [detailCharacter, detailStatus])
 
   const handleCreate = async (data: CharacterRequest) => {
     setIsSaving(true)
@@ -237,7 +206,6 @@ export function CharactersPage() {
           <CharacterDetailView
             status={detailStatus}
             character={detailCharacter}
-            referenceItems={referenceItems}
             onBackToList={handleBackToCharacters}
             onManageRelationships={detailCharacter ? () => setManagingRelationshipsCharacter(detailCharacter) : undefined}
             onRetry={handleRetryDetail}

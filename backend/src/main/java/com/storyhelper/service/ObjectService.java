@@ -1,12 +1,11 @@
 package com.storyhelper.service;
 
-import com.storyhelper.dto.ObjectDtos.CharacterRole;
 import com.storyhelper.dto.ObjectDtos.ObjectBook;
 import com.storyhelper.dto.ObjectDtos.ObjectChapter;
-import com.storyhelper.dto.ObjectDtos.ObjectCharacter;
 import com.storyhelper.dto.ObjectDtos.ObjectDetailResponse;
 import com.storyhelper.dto.ObjectDtos.ObjectRequest;
 import com.storyhelper.dto.ObjectDtos.ObjectResponse;
+import com.storyhelper.dto.MentionSourceType;
 import com.storyhelper.dto.PaginatedResponse;
 import com.storyhelper.model.Book;
 import com.storyhelper.model.Chapter;
@@ -18,7 +17,6 @@ import com.storyhelper.model.StoryObject;
 import com.storyhelper.repository.BookRepository;
 import com.storyhelper.repository.ChapterRepository;
 import com.storyhelper.repository.CharacterRepository;
-import com.storyhelper.repository.ElementLinkRepository;
 import com.storyhelper.repository.SeriesRepository;
 import com.storyhelper.repository.StoryLink;
 import com.storyhelper.repository.StoryLinkRepository;
@@ -37,7 +35,6 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -46,8 +43,9 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * Objects: things in the story such as a ring, a sword or a horse. Each belongs to one series, and can
- * be tied to that series' characters (with a role and notes) and appear in its books and chapters.
+ * Objects: things in the story such as a ring, a sword or a horse. Each belongs to one series and can
+ * appear in its books and chapters. Its links to characters, locations and events are made from
+ * either end, with {@link ElementLinkService}.
  * Books and chapters follow {@link ElementPlacementService}'s rules: an object in a chapter is in the
  * chapter's book too.
  */
@@ -66,10 +64,11 @@ public class ObjectService {
     private final BookRepository bookRepository;
     private final ChapterRepository chapterRepository;
     private final CharacterRepository characterRepository;
+    private final MentionService mentionService;
 
-    /** A request, checked: trimmed fields and each character's role and notes. */
+    /** A request, checked: trimmed fields, and the books and chapters without repeats. */
     private record Checked(Long seriesId, String name, String category, String description,
-                           Map<Long, ElementLinkService.Details> characters, List<Long> bookIds, List<Long> chapterIds) {
+                           List<Long> bookIds, List<Long> chapterIds) {
     }
 
     // --- Reading ---
@@ -114,24 +113,29 @@ public class ObjectService {
                     .then(placement.resolve(ElementKind.OBJECT, null, List.of(checked.seriesId()), checked.bookIds(), checked.chapterIds()))
                     .flatMap(target -> objectRepository.save(apply(new StoryObject(), checked))
                             .flatMap(saved -> placement.apply(ElementKind.OBJECT, saved.getId(), target)
-                                    .then(elementLinks.replace(ElementLinkType.OBJECT_CHARACTER, saved.getId(), checked.characters()))
+                                    .then(saveMentions(saved))
                                     .thenReturn(saved)))
                     .flatMap(this::toDetail);
         });
     }
 
-    /** Moving the object to another series takes it out of the old series' books and chapters, as the form lists them. */
+    /**
+     * Moving the object to another series takes it out of the old series' books and chapters, as the
+     * form lists them. It's refused (409) while the object is linked to characters, who are all in
+     * the old series.
+     */
     @Transactional
     public Mono<ObjectDetailResponse> updateObject(Long id, ObjectRequest request) {
         return findOrNotFound(id).flatMap(existing -> Mono.defer(() -> {
             Checked checked = check(request);
             return requireSeries(checked.seriesId())
+                    .then(requireNoCharactersToMove(existing, checked))
                     .then(requireFreeName(checked, id))
                     .then(requireLinked(checked))
                     .then(placement.resolve(ElementKind.OBJECT, id, List.of(checked.seriesId()), checked.bookIds(), checked.chapterIds()))
                     .flatMap(target -> objectRepository.save(apply(existing, checked))
                             .flatMap(saved -> placement.apply(ElementKind.OBJECT, id, target)
-                                    .then(elementLinks.replace(ElementLinkType.OBJECT_CHARACTER, id, checked.characters()))
+                                    .then(saveMentions(saved))
                                     .thenReturn(saved)))
                     .flatMap(this::toDetail);
         }));
@@ -166,19 +170,7 @@ public class ObjectService {
             throw badRequest("Category must be one of: " + String.join(", ", categories));
         }
         String description = request.description() == null || request.description().isBlank() ? null : request.description().trim();
-
-        Map<Long, ElementLinkService.Details> characters = new LinkedHashMap<>();
-        for (CharacterRole character : request.characters() == null ? List.<CharacterRole>of() : request.characters()) {
-            if (character == null || character.characterId() == null) {
-                continue;
-            }
-            if (characters.containsKey(character.characterId())) {
-                throw badRequest("Each character can only be listed once; use the notes for more than one role");
-            }
-            characters.put(character.characterId(),
-                    ElementLinkService.details(ElementLinkType.OBJECT_CHARACTER, character.role(), character.notes()));
-        }
-        return new Checked(request.seriesId(), name, category, description, characters,
+        return new Checked(request.seriesId(), name, category, description,
                 clean(request.bookIds()), clean(request.chapterIds()));
     }
 
@@ -199,27 +191,33 @@ public class ObjectService {
                         : Mono.empty());
     }
 
+    /** A changed series is refused while the object is linked to characters, who are in its old series. */
+    private Mono<Void> requireNoCharactersToMove(StoryObject existing, Checked checked) {
+        if (Objects.equals(existing.getSeriesId(), checked.seriesId())) {
+            return Mono.empty();
+        }
+        return elementLinks.hasLinksTo(existing.getId(), ElementKind.CHARACTER)
+                .flatMap(linked -> linked
+                        ? Mono.<Void>error(new ResponseStatusException(HttpStatus.CONFLICT, "\"" + existing.getName()
+                                + "\" is linked to characters in its series. Remove those links before moving it to another series."))
+                        : Mono.empty());
+    }
+
+    /** The description's {{mentions}}, which must each name an element. */
+    private Mono<Void> saveMentions(StoryObject object) {
+        return mentionService.replaceSourceMentions(MentionSourceType.OBJECT, object.getId(), object.getDescription()).then();
+    }
+
     /**
-     * Every character, book and chapter must exist (404 for the first missing one), and the characters
-     * must be in the object's series (400). Books and chapters in another series are refused when the
-     * placement is resolved.
+     * Every book and chapter must exist (404 for the first missing one). Books and chapters in another
+     * series are refused when the placement is resolved.
      */
     private Mono<Void> requireLinked(Checked checked) {
-        Mono<Void> characters = findAll(characterRepository.findAllById(checked.characters().keySet()), Character::getId,
-                checked.characters().keySet(), "Character")
-                .flatMap(found -> {
-                    for (Character character : found.values()) {
-                        if (!Objects.equals(character.getSeriesId(), checked.seriesId())) {
-                            return Mono.<Void>error(badRequest("\"" + CharacterNames.displayName(character) + "\" belongs to a different series"));
-                        }
-                    }
-                    return Mono.empty();
-                });
         Mono<Void> chapters = findAll(chapterRepository.findAllById(checked.chapterIds()), Chapter::getId,
                 checked.chapterIds(), "Chapter").then();
         Mono<Void> books = findAll(bookRepository.findAllById(checked.bookIds()), Book::getId,
                 checked.bookIds(), "Book").then();
-        return characters.then(chapters).then(books);
+        return chapters.then(books);
     }
 
     /** Everything asked for, by id, or 404 for the first missing one. */
@@ -291,17 +289,6 @@ public class ObjectService {
 
     private Mono<ObjectDetailResponse> toDetail(StoryObject object) {
         Long id = object.getId();
-        List<String> roles = ElementLinkType.OBJECT_CHARACTER.roles();
-        Mono<List<ObjectCharacter>> characters = elementLinks.targets(ElementLinkType.OBJECT_CHARACTER, id).collectList()
-                .flatMap(rows -> characterRepository.findAllById(rows.stream().map(ElementLinkRepository.Row::id).toList())
-                        .collectMap(Character::getId, Function.identity())
-                        .map(found -> rows.stream()
-                                .filter(row -> found.containsKey(row.id()))
-                                .map(row -> new ObjectCharacter(row.id(), CharacterNames.displayName(found.get(row.id())),
-                                        row.role(), row.notes()))
-                                .sorted(Comparator.comparing((ObjectCharacter c) -> rank(roles, c.role()))
-                                        .thenComparing(ObjectCharacter::name, String.CASE_INSENSITIVE_ORDER))
-                                .toList()));
         Mono<List<StoryLinkRepository.Row>> bookRows = storyLinks.findByElement(StoryLink.BOOK, id).collectList();
         Mono<List<StoryLinkRepository.Row>> chapterRows = storyLinks.findByElement(StoryLink.CHAPTER, id).collectList();
         Mono<Map<Long, Chapter>> chapters = chapterRows.flatMap(rows ->
@@ -310,14 +297,14 @@ public class ObjectService {
 
         return Mono.zip(
                         seriesRepository.findById(object.getSeriesId()).map(Series::getTitle).defaultIfEmpty(""),
-                        characters, bookRows, chapterRows, chapters)
+                        bookRows, chapterRows, chapters)
                 .flatMap(t -> {
                     // The books listed, and the books of the chapters listed.
                     Set<Long> bookIds = new HashSet<>();
-                    t.getT3().forEach(row -> bookIds.add(row.id()));
-                    t.getT5().values().forEach(chapter -> bookIds.add(chapter.getBookId()));
+                    t.getT2().forEach(row -> bookIds.add(row.id()));
+                    t.getT4().values().forEach(chapter -> bookIds.add(chapter.getBookId()));
                     return bookRepository.findAllById(bookIds).collectMap(Book::getId, Function.identity()).map(books -> {
-                        List<ObjectBook> bookLinks = t.getT3().stream()
+                        List<ObjectBook> bookLinks = t.getT2().stream()
                                 .filter(row -> books.containsKey(row.id()))
                                 .map(row -> {
                                     Book book = books.get(row.id());
@@ -326,10 +313,10 @@ public class ObjectService {
                                 })
                                 .sorted(Comparator.comparing(ObjectBook::orderNumber, Comparator.nullsLast(Integer::compareTo)))
                                 .toList();
-                        List<ObjectChapter> chapterLinks = t.getT4().stream()
-                                .filter(row -> t.getT5().containsKey(row.id()))
+                        List<ObjectChapter> chapterLinks = t.getT3().stream()
+                                .filter(row -> t.getT4().containsKey(row.id()))
                                 .map(row -> {
-                                    Chapter chapter = t.getT5().get(row.id());
+                                    Chapter chapter = t.getT4().get(row.id());
                                     Book book = books.get(chapter.getBookId());
                                     return new ObjectChapter(chapter.getId(), chapter.getTitle(), chapter.getOrderNumber(),
                                             chapter.getBookId(), book == null ? null : book.getTitle(),
@@ -340,7 +327,7 @@ public class ObjectService {
                                         .thenComparing(ObjectChapter::orderNumber, Comparator.nullsLast(Integer::compareTo)))
                                 .toList();
                         return new ObjectDetailResponse(id, object.getSeriesId(), t.getT1(), object.getName(),
-                                object.getCategory(), object.getDescription(), t.getT2(), bookLinks, chapterLinks,
+                                object.getCategory(), object.getDescription(), bookLinks, chapterLinks,
                                 object.getCreatedAt(), object.getUpdatedAt());
                     });
                 });
@@ -351,11 +338,6 @@ public class ObjectService {
     private Mono<StoryObject> findOrNotFound(Long id) {
         return objectRepository.findById(id)
                 .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "Object not found with id: " + id)));
-    }
-
-    private static int rank(List<String> roles, String role) {
-        int index = roles.indexOf(role);
-        return index < 0 ? roles.size() : index;
     }
 
     private static ResponseStatusException badRequest(String message) {

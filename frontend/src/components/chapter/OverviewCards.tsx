@@ -129,7 +129,7 @@ export function ElementHighlights({
             items={elementsOf(elements, kind.kind)
               .filter(highlight.picks)
               .map((element) => {
-                const href = kind.path?.(element.id)
+                const href = kind.path(element.id)
                 const role = highlight.showsRole ? roleLabel(kind.roles, element.role) : undefined
                 return {
                   key: element.id,

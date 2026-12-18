@@ -205,8 +205,6 @@ export interface StoryEventDetail extends StoryEventSummary {
   associatedSeries: StoryEventLink[]
   associatedBooks: StoryEventLink[]
   associatedChapters: StoryEventLink[]
-  characters: StoryEventLink[]
-  locations: StoryEventLink[]
   relationships: StoryEventRelationship[]
   createdAt: string
   updatedAt: string
@@ -223,8 +221,6 @@ export interface StoryEventRequest {
   seriesIds: number[]
   bookIds: number[]
   chapterIds: number[]
-  characterIds: number[]
-  locationIds: number[]
 }
 
 export interface StoryEventListParams {
@@ -433,12 +429,15 @@ export interface BookPage {
   outline: ChapterDocumentSummary
 }
 
-export type MentionSourceType = 'SERIES' | 'BOOK' | 'CHAPTER' | 'CHARACTER'
+/** What a description belongs to: a series, book or chapter, or an element of any kind. */
+export type MentionSourceType = 'SERIES' | 'BOOK' | 'CHAPTER' | ElementKind
 
+/** An element a {{mention}} can name, with its kind and type to tell names that repeat apart. */
 export interface MentionSuggestion {
-  characterId: number
-  displayName: string
-  disambiguationLabel?: string
+  elementId: number
+  kind: ElementKind
+  name: string
+  type?: string | null
 }
 
 export interface MentionResolveRequest {
@@ -458,11 +457,13 @@ export type RenderedMentionSegmentType = 'TEXT' | 'MENTION_LINK' | 'MENTION_MISS
 export interface RenderedMentionSegment {
   type: RenderedMentionSegmentType
   text: string
-  characterId?: number
-  href?: string
+  /** The element a MENTION_LINK names. */
+  elementId?: number
+  kind?: ElementKind
 }
 
-export interface CharacterReferenceItem {
+/** A description that mentions an element. */
+export interface MentionReference {
   sourceType: MentionSourceType
   sourceId: number
   sourceTitle: string
@@ -494,8 +495,6 @@ export const characterApi = {
     api.post(`/characters/${characterId}/chapters/${chapterId}`),
   removeFromChapter: (characterId: number, chapterId: number) =>
     api.delete(`/characters/${characterId}/chapters/${chapterId}`),
-  getCharacterReferences: (characterId: number) =>
-    api.get<CharacterReferenceItem[]>(`/characters/${characterId}/references`),
 }
 
 export const seriesApi = {
@@ -671,9 +670,6 @@ export type StoryObjectCategory =
   | 'ANIMAL'
   | 'OTHER'
 
-/** How a character is tied to an object. */
-export type ObjectCharacterRole = 'OWNER' | 'CARRIER' | 'CREATOR' | 'HANDLER' | 'OTHER'
-
 /** How an object features in a chapter or book. */
 export type ChapterObjectRole = 'APPEARS' | 'USED' | 'MENTIONED'
 
@@ -699,7 +695,6 @@ export interface StoryObjectDetail {
   name: string
   category: StoryObjectCategory
   description?: string | null
-  characters: { id: number; name: string; role: ObjectCharacterRole; notes?: string | null }[]
   books: { id: number; title: string; orderNumber: number; role: ChapterObjectRole; important: boolean; notes?: string | null }[]
   chapters: {
     id: number
@@ -718,14 +713,13 @@ export interface StoryObjectDetail {
 
 /**
  * The lists replace the current ones. Books and chapters already linked keep their role, key flag and
- * notes; a chapter brings its book.
+ * notes; a chapter brings its book. Links to characters, locations and events are made with linkApi.
  */
 export interface StoryObjectRequest {
   seriesId: number
   name: string
   category: StoryObjectCategory
   description?: string
-  characters: { characterId: number; role: ObjectCharacterRole; notes?: string }[]
   bookIds: number[]
   chapterIds: number[]
 }
@@ -751,19 +745,46 @@ export const objectApi = {
 }
 
 export const mentionApi = {
-  getSuggestions: (q?: string, limit = 10) =>
+  /** Elements whose names contain q; given the description's source, those in its own series come first. */
+  getSuggestions: (q?: string, source?: { sourceType: MentionSourceType; sourceId?: number }) =>
     api.get<MentionSuggestion[]>('/mentions/suggestions', {
       params: {
         ...(q ? { q } : {}),
-        limit,
+        ...(source?.sourceId ? { sourceType: source.sourceType, sourceId: source.sourceId } : {}),
       },
     }),
   resolveDescriptionMentions: (payload: MentionResolveRequest) =>
     api.post('/descriptions/mentions/resolve', payload),
   previewDescriptionRender: (payload: MentionPreviewRequest) =>
     api.post<RenderedMentionSegment[]>('/descriptions/preview-render', payload),
-  getCharacterReferences: (characterId: number) =>
-    api.get<CharacterReferenceItem[]>(`/characters/${characterId}/references`),
+}
+
+// --- Links between elements ---
+
+/** How two elements are linked. Without a role, the pair's default is used. */
+export interface LinkRequest {
+  role?: string
+  notes?: string
+}
+
+/** A link seen from one element: the element at the other end, the role and notes. */
+export interface LinkedElement {
+  id: number
+  kind: ElementKind
+  name: string
+  type?: string | null
+  role: string
+  notes?: string | null
+}
+
+/** Links are made, changed and read from either end; each call returns the element's links. */
+export const linkApi = {
+  getAll: (elementId: number) => api.get<LinkedElement[]>(`/elements/${elementId}/links`),
+  save: (elementId: number, otherId: number, data: LinkRequest) =>
+    api.put<LinkedElement[]>(`/elements/${elementId}/links/${otherId}`, data),
+  remove: (elementId: number, otherId: number) => api.delete<LinkedElement[]>(`/elements/${elementId}/links/${otherId}`),
+  /** The descriptions that mention the element. */
+  getReferences: (elementId: number) => api.get<MentionReference[]>(`/elements/${elementId}/references`),
 }
 
 /**

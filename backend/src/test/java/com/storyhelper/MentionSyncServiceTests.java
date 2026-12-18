@@ -1,8 +1,8 @@
 package com.storyhelper;
 
 import com.storyhelper.dto.MentionSourceType;
-import com.storyhelper.model.CharacterMention;
-import com.storyhelper.repository.CharacterMentionRepository;
+import com.storyhelper.model.ElementMention;
+import com.storyhelper.repository.ElementMentionRepository;
 import com.storyhelper.service.MentionSyncService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,20 +20,20 @@ class MentionSyncServiceTests {
     private MentionSyncService mentionSyncService;
 
     @Autowired
-    private CharacterMentionRepository characterMentionRepository;
+    private ElementMentionRepository elementMentionRepository;
 
     @BeforeEach
     void cleanMentions() {
-        characterMentionRepository.deleteAll().block();
+        elementMentionRepository.deleteAll().block();
     }
 
     @Test
     void replaceSourceMentionsReplacesPreviousSourceScopedRows() {
         Long sourceId = 9001L;
 
-        CharacterMention first = mention(MentionSourceType.BOOK, sourceId, "First", 0, 9);
-        CharacterMention second = mention(MentionSourceType.BOOK, sourceId, "Second", 10, 20);
-        CharacterMention replacement = mention(MentionSourceType.BOOK, sourceId, "Replacement", 0, 14);
+        ElementMention first = mention(MentionSourceType.BOOK, sourceId, "First", 0, 9);
+        ElementMention second = mention(MentionSourceType.BOOK, sourceId, "Second", 10, 20);
+        ElementMention replacement = mention(MentionSourceType.BOOK, sourceId, "Replacement", 0, 14);
 
         StepVerifier.create(
                 mentionSyncService.replaceSourceMentions(MentionSourceType.BOOK, sourceId, List.of(first, second))
@@ -59,12 +59,12 @@ class MentionSyncServiceTests {
                 .verifyComplete();
     }
 
-    private CharacterMention mention(MentionSourceType sourceType, Long sourceId, String text, int start, int end) {
+    private ElementMention mention(MentionSourceType sourceType, Long sourceId, String text, int start, int end) {
         LocalDateTime now = LocalDateTime.now();
-        return CharacterMention.builder()
+        return ElementMention.builder()
                 .sourceType(sourceType.name())
                 .sourceId(sourceId)
-                .targetCharacterId(null)
+                .targetElementId(null)
                 .mentionText(text)
                 .startOffset(start)
                 .endOffset(end)

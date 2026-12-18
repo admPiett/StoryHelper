@@ -71,6 +71,12 @@ public class ElementPlacementService {
         return elements.lock(elementId);
     }
 
+    /** The element, without locking it; 404 "Element not found with id: …" if there's none. */
+    public Mono<StoryElement> findElement(Long elementId) {
+        return elements.findById(elementId).switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,
+                "Element not found with id: " + elementId)));
+    }
+
     /** As {@link #lock(Long)}, but 404 "Element not found with id: …" if there's no element with that id. */
     public Mono<StoryElement> lockElement(Long elementId) {
         return lock(elementId).switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,

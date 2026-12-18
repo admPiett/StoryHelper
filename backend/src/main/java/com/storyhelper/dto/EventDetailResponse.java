@@ -25,8 +25,6 @@ public class EventDetailResponse {
     private List<LinkSummary> associatedSeries;
     private List<LinkSummary> associatedBooks;
     private List<LinkSummary> associatedChapters;
-    private List<LinkSummary> characters;
-    private List<LinkSummary> locations;
     /** Relationships as seen from this event, e.g. "Caused by" for a stored "X CAUSES this". */
     private List<RelationshipDetail> relationships;
     private LocalDateTime createdAt;
@@ -45,7 +43,7 @@ public class EventDetailResponse {
         private String type;
     }
 
-    /** A linked record: series/book/chapter title, character display name or location name. */
+    /** A linked record: a series, book or chapter title. */
     @Data
     @Builder
     @NoArgsConstructor

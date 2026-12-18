@@ -25,8 +25,6 @@ const war: StoryEventDetail = {
   associatedSeries: [],
   associatedBooks: [],
   associatedChapters: [],
-  characters: [],
-  locations: [],
   relationships: [
     {
       relationshipId: 50,

@@ -91,7 +91,7 @@ function KindSection({
         id: element.id,
         name: element.name,
         meta: describeElement(element, calendarFor(element.timelineSeriesId)),
-        href: kind.path?.(element.id),
+        href: kind.path(element.id),
         role: element.role,
         important: kind.keyFlag ? element.important : undefined,
         notes: element.notes,

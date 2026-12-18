@@ -13,6 +13,8 @@ const apiMock = vi.hoisted(() => ({
   chapterApi: { getById: vi.fn() },
   seriesApi: { getById: vi.fn() },
   characterApi: { getById: vi.fn() },
+  linkApi: { getAll: vi.fn(), save: vi.fn(), remove: vi.fn(), getReferences: vi.fn() },
+  elementApi: { listAll: vi.fn() },
 }))
 
 vi.mock('@/lib/api', () => ({ ...apiMock, extractApiError: () => 'error' }))
@@ -34,7 +36,6 @@ const listItem = (id: number, name: string, category: string, owners: string[] =
 const detail = (id: number) => ({
   ...listItem(id, id === 10 ? 'Sting' : 'Shadowfax', id === 10 ? 'WEAPON' : 'ANIMAL'),
   seriesTitle: 'Middle-earth',
-  characters: id === 10 ? [{ id: 5, name: 'Bilbo Baggins', role: 'OWNER', notes: 'From the troll hoard' }] : [],
   books: [{ id: 2, title: 'The Hobbit', orderNumber: 1, role: 'USED', important: true, notes: null }],
   chapters: [],
 })
@@ -60,6 +61,12 @@ describe('ObjectPage', () => {
       },
     })
     apiMock.objectApi.getById.mockImplementation(async (id: number) => ({ data: detail(id) }))
+    // Sting's owner is a link, read from the object's end.
+    apiMock.linkApi.getAll.mockImplementation(async (id: number) => ({
+      data: id === 10 ? [{ id: 5, kind: 'CHARACTER', name: 'Bilbo Baggins', role: 'OWNER', notes: 'From the troll hoard' }] : [],
+    }))
+    apiMock.linkApi.getReferences.mockResolvedValue({ data: [] })
+    apiMock.elementApi.listAll.mockResolvedValue([])
   })
 
   it('lists the objects in the scope from the URL and shows the first one', async () => {
@@ -71,9 +78,9 @@ describe('ObjectPage', () => {
     expect(screen.getByText('Animal')).toBeInTheDocument()
 
     const details = await screen.findByRole('region', { name: 'Sting details' })
-    expect(within(details).getByText('Bilbo Baggins')).toBeInTheDocument()
-    expect(within(details).getByText(/Owner/)).toBeInTheDocument()
-    expect(within(details).getByText('From the troll hoard')).toBeInTheDocument()
+    expect(await within(details).findByRole('link', { name: 'Bilbo Baggins' })).toHaveAttribute('href', '/characters/5')
+    expect(within(details).getByRole('combobox', { name: 'Role of Bilbo Baggins' })).toHaveTextContent('Owner')
+    expect(within(details).getByLabelText('Notes on Bilbo Baggins')).toHaveValue('From the troll hoard')
     expect(within(details).getByText(/Used · Key/)).toBeInTheDocument()
   })
 

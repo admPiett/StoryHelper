@@ -40,8 +40,8 @@ export interface KindDefinition {
   /** "character", as in "Choose a character…". */
   noun: string
   icon: LucideIcon
-  /** The element's own page, for kinds that have one. */
-  path?: (id: number) => string
+  /** The element's own page. */
+  path: (id: number) => string
   /** The kind's types with their labels, in the order they're offered; empty if it has none. */
   types: RoleOption[]
   /** How an element can feature in a chapter or book, in the order the roles are offered. */
@@ -147,6 +147,7 @@ export const KINDS: Record<ElementKind, KindDefinition> = {
     plural: 'Locations',
     noun: 'location',
     icon: MapPin,
+    path: (id) => `/locations?location=${id}`,
     types: labelled(LOCATION_TYPES),
     roles: [
       { value: 'MAIN_SETTING', label: 'Main setting' },

@@ -4,8 +4,10 @@ import { Badge, badgeVariants } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { EventRelationshipManager } from '@/components/EventRelationshipManager'
+import { MentionText } from '@/components/MentionText'
+import { ElementLinks } from '@/components/elements/ElementLinks'
+import { MentionReferences } from '@/components/elements/MentionReferences'
 import type { StoryEventDetail, StoryEventLink } from '@/lib/api'
-import { buildCharacterDetailPath } from '@/lib/characterRoutes'
 import { useCalendar } from '@/hooks/useCalendars'
 import { formatDays } from '@/lib/calendar'
 import { cn } from '@/lib/utils'
@@ -45,7 +47,16 @@ export function EventDetailView({ event, onEdit, onRelationshipsChanged, onOpenE
         </Button>
       </div>
 
-      <p className="whitespace-pre-wrap text-sm text-muted-foreground">{event.description || 'No description provided.'}</p>
+      {event.description ? (
+        <MentionText
+          text={event.description}
+          sourceType="EVENT"
+          sourceId={event.id}
+          className="whitespace-pre-wrap text-sm text-muted-foreground"
+        />
+      ) : (
+        <p className="text-sm text-muted-foreground">No description provided.</p>
+      )}
 
       <Separator />
 
@@ -53,13 +64,26 @@ export function EventDetailView({ event, onEdit, onRelationshipsChanged, onOpenE
         <LinkGroup label="Series" links={event.associatedSeries} toPath={(link) => `/series/${link.id}`} />
         <LinkGroup label="Books" links={event.associatedBooks} toPath={(link) => `/book/${link.id}`} />
         <LinkGroup label="Chapters" links={event.associatedChapters} toPath={(link) => (link.parentId ? `/book/${link.parentId}` : undefined)} />
-        <LinkGroup label="Characters" links={event.characters} toPath={(link) => buildCharacterDetailPath(link.id)} />
-        <LinkGroup label="Locations" links={event.locations} />
       </dl>
 
       <Separator />
 
+      <ElementLinks
+        element={{
+          id: event.id,
+          kind: 'EVENT',
+          name: event.name,
+          seriesIds: event.associatedSeries.map((series) => series.id),
+        }}
+      />
+
+      <Separator />
+
       <EventRelationshipManager event={event} onChanged={onRelationshipsChanged} onOpenEvent={onOpenEvent} />
+
+      <Separator />
+
+      <MentionReferences elementId={event.id} />
     </section>
   )
 }

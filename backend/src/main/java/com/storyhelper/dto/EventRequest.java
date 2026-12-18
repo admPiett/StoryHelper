@@ -43,6 +43,4 @@ public class EventRequest {
     private List<Long> seriesIds;
     private List<Long> bookIds;
     private List<Long> chapterIds;
-    private List<Long> characterIds;
-    private List<Long> locationIds;
 }

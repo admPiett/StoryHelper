@@ -25,7 +25,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { CharacterMentionInput } from '@/components/CharacterMentionInput'
+import { MentionInput } from '@/components/MentionInput'
 import { MentionText } from '@/components/MentionText'
 import { ElementHighlights, EmptyText, ProgressTile } from '@/components/chapter/OverviewCards'
 import type { BookPage } from '@/lib/api'
@@ -219,7 +219,7 @@ function BookOverviewForm({ page, onClose, onSaved }: { page: BookPage; onClose:
       </div>
       <div className="space-y-1">
         <Label htmlFor="book-description">Description</Label>
-        <CharacterMentionInput
+        <MentionInput
           id="book-description"
           value={description}
           onChange={setDescription}

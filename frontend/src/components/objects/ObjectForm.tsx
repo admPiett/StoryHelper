@@ -1,33 +1,28 @@
-import { useEffect, useMemo, useState } from 'react'
-import { X } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
+import { MentionInput } from '@/components/MentionInput'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CheckList } from '@/components/CheckList'
 import {
   bookApi,
   chapterApi,
-  characterApi,
   seriesApi,
   type Book,
   type Chapter,
-  type ObjectCharacterRole,
   type SeriesNavigationInfo,
   type StoryObjectCategory,
   type StoryObjectDetail,
   type StoryObjectRequest,
 } from '@/lib/api'
-import { buildCharacterDisplayName } from '@/lib/characters'
-import { OBJECT_CATEGORIES, OBJECT_CHARACTER_ROLES } from '@/lib/objects'
+import { OBJECT_CATEGORIES } from '@/lib/objects'
 
 /** What a new object starts with, e.g. the book it was created from. */
 export interface ObjectDefaults {
   seriesId?: number
   bookIds?: number[]
   chapterIds?: number[]
-  characterIds?: number[]
 }
 
 interface ObjectFormProps {
@@ -38,15 +33,8 @@ interface ObjectFormProps {
   onCancel: () => void
 }
 
-interface CharacterRow {
-  characterId: number
-  role: ObjectCharacterRole
-  notes: string
-}
-
 interface SeriesChoices {
   seriesId: number
-  characters: { id: number; name: string }[]
   books: Book[]
   chapters: (Chapter & { bookTitle: string })[]
 }
@@ -59,11 +47,6 @@ export function ObjectForm({ object, defaults, isLoading, onSubmit, onCancel }: 
   const [name, setName] = useState(object?.name ?? '')
   const [category, setCategory] = useState<StoryObjectCategory | typeof NONE>(object?.category ?? NONE)
   const [description, setDescription] = useState(object?.description ?? '')
-  const [characters, setCharacters] = useState<CharacterRow[]>(
-    object
-      ? object.characters.map((c) => ({ characterId: c.id, role: c.role, notes: c.notes ?? '' }))
-      : (defaults?.characterIds ?? []).map((id) => ({ characterId: id, role: 'OWNER', notes: '' })),
-  )
   const [bookIds, setBookIds] = useState<Set<number>>(new Set(object ? object.books.map((b) => b.id) : defaults?.bookIds))
   const [chapterIds, setChapterIds] = useState<Set<number>>(
     new Set(object ? object.chapters.map((c) => c.id) : defaults?.chapterIds),
@@ -78,20 +61,18 @@ export function ObjectForm({ object, defaults, isLoading, onSubmit, onCancel }: 
       .catch(() => setSeriesList([]))
   }, [])
 
-  // The characters, books and chapters an object in this series can be tied to.
+  // The books and chapters an object in this series can be in.
   useEffect(() => {
     if (seriesId === undefined) return
     let cancelled = false
-    Promise.all([characterApi.getAll(undefined, seriesId), bookApi.getBySeriesId(seriesId)])
-      .then(async ([{ data: characterData }, { data: books }]) => {
+    bookApi
+      .getBySeriesId(seriesId)
+      .then(async ({ data: books }) => {
         const sortedBooks = [...books].sort((a, b) => a.orderNumber - b.orderNumber)
         const chapterLists = await Promise.all(sortedBooks.map((book) => chapterApi.getByBookId(book.id)))
         if (cancelled) return
         setChoices({
           seriesId,
-          characters: characterData
-            .map((character) => ({ id: character.id, name: buildCharacterDisplayName(character) || `Character #${character.id}` }))
-            .sort((a, b) => a.name.localeCompare(b.name)),
           books: sortedBooks,
           chapters: sortedBooks.flatMap((book, index) =>
             [...chapterLists[index].data]
@@ -101,7 +82,7 @@ export function ObjectForm({ object, defaults, isLoading, onSubmit, onCancel }: 
         })
       })
       .catch(() => {
-        if (!cancelled) setChoices({ seriesId, characters: [], books: [], chapters: [] })
+        if (!cancelled) setChoices({ seriesId, books: [], chapters: [] })
       })
     return () => {
       cancelled = true
@@ -109,20 +90,12 @@ export function ObjectForm({ object, defaults, isLoading, onSubmit, onCancel }: 
   }, [seriesId])
 
   const loaded = choices?.seriesId === seriesId ? choices : undefined
-  const characterNames = useMemo(() => {
-    const names = new Map<number, string>()
-    object?.characters.forEach((c) => names.set(c.id, c.name))
-    loaded?.characters.forEach((c) => names.set(c.id, c.name))
-    return names
-  }, [object, loaded])
-  const addable = loaded?.characters.filter((c) => !characters.some((row) => row.characterId === c.id)) ?? []
 
   const changeSeries = (value: string) => {
     const next = Number(value)
     if (next === seriesId) return
-    // Characters, books and chapters belong to one series, so a new series starts them afresh.
+    // Books and chapters belong to one series, so a new series starts them afresh.
     setSeriesId(next)
-    setCharacters([])
     setBookIds(new Set())
     setChapterIds(new Set())
   }
@@ -155,9 +128,6 @@ export function ObjectForm({ object, defaults, isLoading, onSubmit, onCancel }: 
     if (checked && bookId !== undefined) setBookIds((current) => new Set(current).add(bookId))
   }
 
-  const updateRow = (characterId: number, change: Partial<CharacterRow>) =>
-    setCharacters((rows) => rows.map((row) => (row.characterId === characterId ? { ...row, ...change } : row)))
-
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault()
     if (seriesId === undefined) return setError('Choose the series the object belongs to')
@@ -169,11 +139,6 @@ export function ObjectForm({ object, defaults, isLoading, onSubmit, onCancel }: 
       name: name.trim(),
       category,
       description: description.trim() || undefined,
-      characters: characters.map((row) => ({
-        characterId: row.characterId,
-        role: row.role,
-        notes: row.notes.trim() || undefined,
-      })),
       bookIds: [...bookIds],
       chapterIds: [...chapterIds],
     })
@@ -217,96 +182,20 @@ export function ObjectForm({ object, defaults, isLoading, onSubmit, onCancel }: 
             ))}
           </SelectContent>
         </Select>
-        {object && <p className="text-xs text-muted-foreground">Moving it to another series clears its characters, books and chapters.</p>}
+        {object && <p className="text-xs text-muted-foreground">Moving it to another series clears its books and chapters. Unlink its characters first.</p>}
       </div>
 
       <div className="space-y-1.5">
         <Label htmlFor="object-description">Description</Label>
-        <Textarea
+        <MentionInput
           id="object-description"
-          rows={4}
           value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="What it looks like, where it came from, what it can do…"
+          onChange={setDescription}
+          sourceType="OBJECT"
+          sourceId={object?.id}
+          placeholder="What it looks like, where it came from, what it can do… Type {{ to mention someone or something."
         />
       </div>
-
-      <fieldset className="space-y-2" disabled={seriesId === undefined}>
-        <legend className="text-sm font-medium">Characters</legend>
-        <p className="text-xs text-muted-foreground">
-          Who owns, carries, made or rides it. List every owner it has had, and use the notes for when and how.
-        </p>
-        {characters.length > 0 && (
-          <ul className="space-y-2">
-            {characters.map((row) => {
-              const label = characterNames.get(row.characterId) ?? `Character #${row.characterId}`
-              return (
-                <li key={row.characterId} className="space-y-2 rounded-md border p-2">
-                  <div className="flex items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{label}</span>
-                    <Select value={row.role} onValueChange={(value) => updateRow(row.characterId, { role: value as ObjectCharacterRole })}>
-                      <SelectTrigger className="h-8 w-40" aria-label={`${label}'s role`}>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {OBJECT_CHARACTER_ROLES.map((role) => (
-                          <SelectItem key={role.value} value={role.value}>
-                            {role.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8"
-                      aria-label={`Remove ${label}`}
-                      onClick={() => setCharacters((rows) => rows.filter((r) => r.characterId !== row.characterId))}
-                    >
-                      <X className="h-4 w-4" aria-hidden="true" />
-                    </Button>
-                  </div>
-                  <Input
-                    aria-label={`Notes on ${label}`}
-                    placeholder="Notes, e.g. found it in the troll hoard"
-                    value={row.notes}
-                    maxLength={5000}
-                    onChange={(e) => updateRow(row.characterId, { notes: e.target.value })}
-                    className="h-8"
-                  />
-                </li>
-              )
-            })}
-          </ul>
-        )}
-        <Select
-          value={NONE}
-          onValueChange={(value) => setCharacters((rows) => [...rows, { characterId: Number(value), role: 'OWNER', notes: '' }])}
-          disabled={addable.length === 0}
-        >
-          <SelectTrigger aria-label="Add a character">
-            <SelectValue
-              placeholder={
-                seriesId === undefined
-                  ? 'Choose a series first'
-                  : !loaded
-                    ? 'Loading characters…'
-                    : addable.length === 0
-                      ? 'No more characters in this series'
-                      : 'Add a character…'
-              }
-            />
-          </SelectTrigger>
-          <SelectContent>
-            {addable.map((character) => (
-              <SelectItem key={character.id} value={String(character.id)}>
-                {character.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </fieldset>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { CharacterMentionInput } from '@/components/CharacterMentionInput'
+import { MentionInput } from '@/components/MentionInput'
 import { extractApiError, mentionApi, type Chapter, type ChapterRequest } from '@/lib/api'
 
 interface ChapterFormProps {
@@ -72,7 +72,7 @@ export function ChapterForm({ chapter, bookId, chapterCount = 0, isLoading, onSu
 
       <div className="space-y-1">
         <Label htmlFor="chapter-description">Description</Label>
-        <CharacterMentionInput
+        <MentionInput
           id="chapter-description"
           value={description}
           onChange={setDescription}

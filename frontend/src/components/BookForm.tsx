@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { CharacterMentionInput } from '@/components/CharacterMentionInput'
+import { MentionInput } from '@/components/MentionInput'
 import { extractApiError, mentionApi, type Book, type BookRequest } from '@/lib/api'
 
 interface BookFormProps {
@@ -79,7 +79,7 @@ export function BookForm({
 
       <div className="space-y-1">
         <Label htmlFor="book-description">Description</Label>
-        <CharacterMentionInput
+        <MentionInput
           id="book-description"
           value={description}
           onChange={setDescription}

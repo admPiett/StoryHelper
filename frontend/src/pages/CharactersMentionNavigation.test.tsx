@@ -18,9 +18,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
 describe('mention navigation rendering', () => {
   it('renders character link pointing to characters route context', async () => {
     mentionApiMock.previewDescriptionRender.mockResolvedValue({
-      data: [
-        { type: 'MENTION_LINK', text: '{{Aria Vale}}', characterId: 42, href: '/characters/42' },
-      ],
+      data: [{ type: 'MENTION_LINK', text: '{{Aria Vale}}', elementId: 42, kind: 'CHARACTER' }],
     })
 
     render(

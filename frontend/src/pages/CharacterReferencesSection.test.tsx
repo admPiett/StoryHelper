@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CharactersPage } from '@/pages/CharactersPage'
@@ -14,12 +14,20 @@ const apiMock = vi.hoisted(() => ({
   characterApi: {
     getAll: vi.fn(),
     getById: vi.fn(),
-    getCharacterReferences: vi.fn(),
     create: vi.fn(),
     delete: vi.fn(),
   },
   seriesApi: {
     getAll: vi.fn(),
+  },
+  linkApi: {
+    getAll: vi.fn(),
+    save: vi.fn(),
+    remove: vi.fn(),
+    getReferences: vi.fn(),
+  },
+  elementApi: {
+    listAll: vi.fn(),
   },
 }))
 
@@ -55,14 +63,19 @@ describe('Character references section', () => {
       data: { id: 1, seriesId: 1, firstName: 'Aria', lastName: 'Vale', biography: '', relationships: [] },
     })
 
-    apiMock.characterApi.getCharacterReferences.mockResolvedValue({
+    apiMock.linkApi.getAll.mockResolvedValue({
+      data: [{ id: 5, kind: 'LOCATION', name: 'Highfold', type: 'Town', role: 'HOME' }],
+    })
+    apiMock.elementApi.listAll.mockResolvedValue([])
+    apiMock.linkApi.getReferences.mockResolvedValue({
       data: [
         { sourceType: 'BOOK', sourceId: 10, sourceTitle: 'Book Ref' },
+        { sourceType: 'LOCATION', sourceId: 5, sourceTitle: 'Highfold' },
       ],
     })
   })
 
-  it('shows grouped references in the route-backed read-only detail view', async () => {
+  it('shows where the character is mentioned, grouped and linked, and what it is linked to', async () => {
     render(
       <MemoryRouter initialEntries={['/characters/1']}>
         <Routes>
@@ -72,9 +85,19 @@ describe('Character references section', () => {
     )
 
     await waitFor(() => {
-      expect(screen.getByText('Book Ref')).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Book Ref' })).toHaveAttribute('href', '/book/10')
     })
+    expect(apiMock.linkApi.getReferences).toHaveBeenCalledWith(1)
 
-    expect(screen.getByText('BOOK')).toBeInTheDocument()
+    const mentioned = screen.getByRole('region', { name: 'Mentioned in' })
+    expect(within(mentioned).getByText('Books')).toBeInTheDocument()
+    expect(within(mentioned).getByText('Locations')).toBeInTheDocument()
+    expect(within(mentioned).getByRole('link', { name: 'Highfold' })).toHaveAttribute('href', '/locations?location=5')
+
+    // The character's links: its home, read from the character's end.
+    const locations = screen.getByRole('region', { name: 'Locations' })
+    expect(await within(locations).findByRole('link', { name: 'Highfold' })).toHaveAttribute('href', '/locations?location=5')
+    expect(within(locations).getByRole('combobox', { name: 'Role of Highfold' })).toHaveTextContent('Lives at')
+    expect(apiMock.linkApi.getAll).toHaveBeenCalledWith(1)
   })
 })

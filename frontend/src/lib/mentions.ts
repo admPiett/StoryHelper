@@ -1,3 +1,6 @@
+import type { MentionSourceType } from '@/lib/api'
+import { KINDS } from '@/lib/kinds'
+
 export interface MentionTriggerContext {
   isTriggered: boolean
   query: string
@@ -57,4 +60,18 @@ export function replaceMentionQuery(
   const prefix = value.slice(0, context.triggerStart)
   const suffix = value.slice(context.cursorPosition)
   return `${prefix}${buildMentionToken(displayName)}${suffix}`
+}
+
+/** Where a description lives: the series, book or chapter page, or the element's own page. */
+export function mentionSourcePath(sourceType: MentionSourceType, sourceId: number): string {
+  switch (sourceType) {
+    case 'SERIES':
+      return `/series/${sourceId}`
+    case 'BOOK':
+      return `/book/${sourceId}`
+    case 'CHAPTER':
+      return `/chapter/${sourceId}`
+    default:
+      return KINDS[sourceType].path(sourceId)
+  }
 }

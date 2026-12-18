@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EventForm } from '@/components/EventForm'
@@ -6,8 +6,6 @@ import { clearCalendarCache } from '@/hooks/useCalendars'
 
 const apiMock = vi.hoisted(() => ({
   seriesApi: { getAll: vi.fn() },
-  characterApi: { getAll: vi.fn() },
-  locationApi: { getAll: vi.fn() },
   bookApi: { getBySeriesId: vi.fn() },
   chapterApi: { getByBookId: vi.fn() },
   calendarApi: { getForSeries: vi.fn() },
@@ -23,10 +21,6 @@ describe('EventForm', () => {
     apiMock.seriesApi.getAll.mockResolvedValue({
       data: [{ seriesId: 1, title: 'The Lord of the Rings', bookCount: 1, nextStep: 'BOOK_SELECT' }],
     })
-    apiMock.characterApi.getAll.mockResolvedValue({
-      data: [{ id: 7, seriesId: 1, title: 'King', firstName: 'Théoden', relationships: [] }],
-    })
-    apiMock.locationApi.getAll.mockResolvedValue({ data: { content: [{ id: 9, name: 'Hornburg', type: 'Building' }] } })
     apiMock.bookApi.getBySeriesId.mockResolvedValue({ data: [{ id: 2, seriesId: 1, title: 'The Two Towers', orderNumber: 2 }] })
     apiMock.chapterApi.getByBookId.mockResolvedValue({ data: [{ id: 3, bookId: 2, title: "Helm's Deep", orderNumber: 7 }] })
   })
@@ -70,7 +64,7 @@ describe('EventForm', () => {
     })
     render(
       <EventForm
-        defaultLinks={{ seriesIds: [1], bookIds: [], chapterIds: [], characterIds: [], locationIds: [] }}
+        defaultLinks={{ seriesIds: [1], bookIds: [], chapterIds: [] }}
         onSubmit={onSubmit}
         onCancel={vi.fn()}
       />,
@@ -95,8 +89,8 @@ describe('EventForm', () => {
     await user.click(await screen.findByLabelText('The Lord of the Rings'))
     await user.click(await screen.findByLabelText('2. The Two Towers'))
     await user.click(await screen.findByLabelText("7. Helm's Deep"))
-    await user.click(within(screen.getByRole('group', { name: 'Characters' })).getByLabelText(/King Théoden/))
-    await user.click(within(screen.getByRole('group', { name: 'Locations' })).getByLabelText(/Hornburg/))
+    // Characters, places and objects are linked on the event's page, not here.
+    expect(screen.queryByRole('group', { name: 'Characters' })).not.toBeInTheDocument()
 
     await user.type(screen.getByLabelText('Name'), 'Battle of the Hornburg')
     await user.type(screen.getByLabelText('Start day number'), '12')
@@ -112,8 +106,6 @@ describe('EventForm', () => {
       seriesIds: [1],
       bookIds: [2],
       chapterIds: [3],
-      characterIds: [7],
-      locationIds: [9],
     })
   })
 
@@ -122,7 +114,7 @@ describe('EventForm', () => {
     const onSubmit = vi.fn()
     render(
       <EventForm
-        defaultLinks={{ seriesIds: [1], bookIds: [2], chapterIds: [3], characterIds: [], locationIds: [] }}
+        defaultLinks={{ seriesIds: [1], bookIds: [2], chapterIds: [3] }}
         onSubmit={onSubmit}
         onCancel={vi.fn()}
       />,

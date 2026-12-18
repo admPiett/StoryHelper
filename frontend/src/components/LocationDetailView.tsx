@@ -4,6 +4,9 @@ import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { LocationContainmentManager } from '@/components/LocationContainmentManager'
 import { LocationSeriesBookPicker } from '@/components/LocationSeriesBookPicker'
+import { MentionText } from '@/components/MentionText'
+import { ElementLinks } from '@/components/elements/ElementLinks'
+import { MentionReferences } from '@/components/elements/MentionReferences'
 import type { Location, LocationDetail } from '@/lib/api'
 
 interface LocationDetailViewProps {
@@ -51,9 +54,16 @@ export function LocationDetailView({
 
       <div>
         <p className="mb-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Description</p>
-        <p className="text-sm whitespace-pre-wrap text-muted-foreground">
-          {location.description || 'No description provided.'}
-        </p>
+        {location.description ? (
+          <MentionText
+            text={location.description}
+            sourceType="LOCATION"
+            sourceId={location.id}
+            className="text-sm whitespace-pre-wrap text-muted-foreground"
+          />
+        ) : (
+          <p className="text-sm text-muted-foreground">No description provided.</p>
+        )}
       </div>
 
       <Separator />
@@ -73,6 +83,21 @@ export function LocationDetailView({
         availableLocations={availableLocations}
         onUpdated={onContainmentUpdated}
       />
+
+      <Separator />
+
+      <ElementLinks
+        element={{
+          id: location.id,
+          kind: 'LOCATION',
+          name: location.name,
+          seriesIds: (location.associatedSeries ?? []).map((series) => series.id),
+        }}
+      />
+
+      <Separator />
+
+      <MentionReferences elementId={location.id} />
     </section>
   )
 }

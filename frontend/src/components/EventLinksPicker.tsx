@@ -1,25 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
-import { CheckList, type CheckListItem } from '@/components/CheckList'
-import {
-  bookApi,
-  chapterApi,
-  characterApi,
-  locationApi,
-  seriesApi,
-  type Book,
-  type Chapter,
-  type Character,
-  type Location,
-  type SeriesNavigationInfo,
-} from '@/lib/api'
-import { buildCharacterDisplayName } from '@/lib/characters'
+import { useEffect, useState } from 'react'
+import { bookApi, chapterApi, seriesApi, type Book, type Chapter, type SeriesNavigationInfo } from '@/lib/api'
 
 export interface EventLinks {
   seriesIds: number[]
   bookIds: number[]
   chapterIds: number[]
-  characterIds: number[]
-  locationIds: number[]
 }
 
 interface EventLinksPickerProps {
@@ -31,26 +16,22 @@ const toggle = (ids: number[], id: number, checked: boolean) =>
   checked ? (ids.includes(id) ? ids : [...ids, id]) : ids.filter((other) => other !== id)
 
 /**
- * Choose what an event is linked to. Books appear under a ticked series and chapters under a
+ * Choose the series, books and chapters an event is in. Books appear under a ticked series and chapters under a
  * ticked book, so a book or chapter can't be linked without its parent; unticking a parent
- * unticks everything under it.
+ * unticks everything under it. Its characters, places and objects are linked on its page.
  */
 export function EventLinksPicker({ value, onChange }: EventLinksPickerProps) {
   const [series, setSeries] = useState<SeriesNavigationInfo[]>([])
   const [booksBySeries, setBooksBySeries] = useState<Record<number, Book[]>>({})
   const [chaptersByBook, setChaptersByBook] = useState<Record<number, Chapter[]>>({})
-  const [characters, setCharacters] = useState<Character[]>([])
-  const [locations, setLocations] = useState<Location[]>([])
   const [loadError, setLoadError] = useState(false)
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([seriesApi.getAll(), characterApi.getAll(), locationApi.getAll({ page: 0, size: 100 })])
-      .then(([seriesRes, charactersRes, locationsRes]) => {
-        if (cancelled) return
-        setSeries(seriesRes.data)
-        setCharacters(charactersRes.data)
-        setLocations(locationsRes.data.content)
+    seriesApi
+      .getAll()
+      .then(({ data }) => {
+        if (!cancelled) setSeries(data)
       })
       .catch(() => {
         if (!cancelled) setLoadError(true)
@@ -122,25 +103,6 @@ export function EventLinksPicker({ value, onChange }: EventLinksPickerProps) {
       chapterIds: value.chapterIds.filter((id) => !droppedChapters.has(id)),
     })
   }
-
-  const seriesTitles = useMemo(() => new Map(series.map((s) => [s.seriesId, s.title])), [series])
-
-  // Characters from the ticked series come first.
-  const characterItems: CheckListItem[] = useMemo(() => {
-    const inScope = (character: Character) => value.seriesIds.includes(character.seriesId)
-    return [...characters]
-      .sort((a, b) => Number(inScope(b)) - Number(inScope(a)))
-      .map((character) => ({
-        id: character.id,
-        label: buildCharacterDisplayName(character) || `Character #${character.id}`,
-        hint: seriesTitles.get(character.seriesId),
-      }))
-  }, [characters, seriesTitles, value.seriesIds])
-
-  const locationItems: CheckListItem[] = useMemo(
-    () => locations.map((location) => ({ id: location.id, label: location.name, hint: location.type })),
-    [locations],
-  )
 
   const selectedSeries = new Set(value.seriesIds)
   const selectedBooks = new Set(value.bookIds)
@@ -217,27 +179,6 @@ export function EventLinksPicker({ value, onChange }: EventLinksPickerProps) {
         )}
       </fieldset>
 
-      <div className="space-y-1.5">
-        <p className="text-sm font-medium">Characters</p>
-        <CheckList
-          label="Characters"
-          items={characterItems}
-          selected={new Set(value.characterIds)}
-          onToggle={(id, checked) => onChange({ ...value, characterIds: toggle(value.characterIds, id, checked) })}
-          emptyText="No characters yet."
-        />
-      </div>
-
-      <div className="space-y-1.5">
-        <p className="text-sm font-medium">Locations</p>
-        <CheckList
-          label="Locations"
-          items={locationItems}
-          selected={new Set(value.locationIds)}
-          onToggle={(id, checked) => onChange({ ...value, locationIds: toggle(value.locationIds, id, checked) })}
-          emptyText="No locations yet."
-        />
-      </div>
     </div>
   )
 }

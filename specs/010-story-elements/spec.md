@@ -2,7 +2,7 @@
 
 **Feature Branch**: `010-story-elements`  
 **Created**: 2026-12-17  
-**Status**: Phases 1 and 2 done; phase 3 not started  
+**Status**: Phases 1, 2 and 3 done  
 **Input**: User description: "I am wondering if it would make sense to refactor the backend data so that characters, locations, objects and events are share a core table, with linked tables that describe the details. The core table would be fairly simple - name, description, type, created at, updated at. The primary reason for this would be to possibly simplfy relationships. All of these have relationships with series/books/chapters and to each other. On the the other hand, the types of relationships can be different - a location can be part of another location but a character cannot be part of another character." Follow-up: "no data to keep, write up the spec. I am planning on adding more kinds later"
 
 ## Summary
@@ -144,7 +144,7 @@ What changes from today:
 | Event → Location | LINKED | `event_locations` |
 | Object → Character | OWNER, CARRIER, CREATOR, HANDLER, OTHER | `object_characters` |
 
-Phase 3 adds more pairs, such as a character born in a location, an object kept at a location, or an object used in an event. Links within a kind that has its own relationship table (characters, locations, events) are never stored here.
+Phase 3 adds more pairs, and roles for the event pairs (see [Phase 3](#phase-3-links-and-mentions-for-every-kind)). Links within a kind that has its own relationship table (characters, locations, events) are never stored here.
 
 ### Relationships within a kind
 
@@ -152,7 +152,7 @@ Character relationships, location containment and event relationships keep their
 
 ### Mentions
 
-In phase 1, `element_mentions.target_element_id` can point at any element, but resolving, suggestions and "Mentioned in" still cover only characters, exactly as today: by display name, across every series. Phase 3 widens them.
+In phase 1, `element_mentions.target_element_id` can point at any element, but resolving, suggestions and "Mentioned in" still cover only characters, exactly as today: by display name, across every series. Phase 3 widens them to every kind.
 
 ### Deleting
 
@@ -244,12 +244,33 @@ As built:
 - `elements` on a page is sorted by kind, then by day (events), then by role, then by name.
 - The pickers list a single-series kind (characters, objects) from the page's series only, and other kinds from every series.
 
-### Phase 3: links and mentions for every kind
+### Phase 3: links and mentions for every kind (branch `010-story-elements-phase-3`, done)
 
 - More pairs of kinds can be linked, with roles that read both ways (an Object → Character OWNER link shows as "Owner" on the object and "Owns" on the character). Every element's page gets a Links section.
 - Mentions can point at any kind. A mention looks in its own series first and then in every series. Two matches at the same step means it's refused as ambiguous.
 - Suggestions show the kind and type, every element shows where it's mentioned, and every element's description can contain mentions.
 - The pairs and roles to add are decided at the start of the phase.
+
+As built:
+
+- The pairs, as decided at the start of the phase (the first role is the default):
+
+  | Source → target | Roles | Read on the source / on the target |
+  |---|---|---|
+  | Event → Character | PARTICIPANT, CAUSE, WITNESS, DIES | Involves / Takes part in, Caused by / Causes, Witnessed by / Witnesses, Death of / Dies in |
+  | Event → Location | HAPPENS_AT | Happens at / Scene of |
+  | Object → Character | OWNER, CARRIER, CREATOR, HANDLER, OTHER | Owner / Owns, Carrier / Carries, Creator / Made, Rider/handler / Rides/handles, Other |
+  | Character → Location | HOME, BIRTHPLACE, RULES, OTHER | Lives at / Home of, Born in / Birthplace of, Rules / Ruled by, Other |
+  | Object → Location | KEPT_AT, MADE_AT, FOUND_AT, OTHER | Kept at / Keeps, Made at / Made here, Found at / Found here, Other |
+  | Object → Event | USED_IN, MADE_IN, LOST_IN, DESTROYED_IN, OTHER | Used in / Uses, Made in / Makes, Lost in / Loses, Destroyed in / Destroys, Other |
+
+- The event pairs' old LINKED role became PARTICIPANT and HAPPENS_AT, in migration `V2__link_roles.sql`.
+- Links are edited only in the Links sections. The event form lost its characters and locations, and the object form its characters; their requests and details lost those fields. An event or object created from a character's or location's list is linked to it after it's saved.
+- Endpoints: `GET /api/elements/{id}/links`, `PUT` and `DELETE` on `/api/elements/{id}/links/{otherId}` (from either end; body `{ role, notes }`, both optional), and `GET /api/elements/{id}/references`, which replaces `/api/characters/{id}/references`.
+- Two single-series elements (a character and an object) can only be linked within their series, and an object linked to characters can't move to another series (409).
+- A mention's "own series" is the series itself, a book's or chapter's series, or the series an element is in. Names are compared trimmed, with spaces collapsed, ignoring case.
+- Deleting an element deletes the mentions in its own description.
+- The frontend's pairs and role labels are in `lib/links.ts`; element pages use the shared `ElementLinks`, `MentionReferences`, `MentionInput` and `MentionText`.
 
 ## Adding a kind (after phase 2)
 
@@ -257,8 +278,9 @@ As built:
 2. Add its detail table in a new migration, even with no columns of its own, with the fixed kind and the `(element_id, kind)` foreign key.
 3. Add its store, its service (for its own fields and rules), its controller and tests.
 4. Add it to the frontend kind registry (the `ElementKind` type in `lib/api.ts` and `KINDS` in `lib/kinds.ts`), and write its list page and form.
+5. Add it to `MentionSourceType`, and any pairs it can be linked in to `ElementLinkType` and `lib/links.ts`.
 
-Series, books, chapters, links and mentions need no new tables or code.
+Series, books, chapters, links and mentions need no new tables.
 
 ## Requirements
 

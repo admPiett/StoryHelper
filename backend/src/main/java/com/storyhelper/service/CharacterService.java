@@ -1,19 +1,14 @@
 package com.storyhelper.service;
 
 import com.storyhelper.dto.CharacterRequest;
-import com.storyhelper.dto.CharacterReferenceResponse;
 import com.storyhelper.dto.MentionSourceType;
 import com.storyhelper.dto.CharacterResponse;
 import com.storyhelper.dto.CharacterResponse.RelationshipDetail;
 import com.storyhelper.dto.RelationshipRequest;
 import com.storyhelper.exception.CrossSeriesAssociationException;
 import com.storyhelper.model.Character;
-import com.storyhelper.model.CharacterMention;
 import com.storyhelper.model.CharacterRelationship;
 import com.storyhelper.model.ElementKind;
-import com.storyhelper.repository.BookRepository;
-import com.storyhelper.repository.ChapterRepository;
-import com.storyhelper.repository.CharacterMentionRepository;
 import com.storyhelper.repository.CharacterRelationshipRepository;
 import com.storyhelper.repository.CharacterRepository;
 import com.storyhelper.repository.SeriesRepository;
@@ -36,9 +31,6 @@ public class CharacterService {
     private final CharacterRepository characterRepository;
     private final CharacterRelationshipRepository relationshipRepository;
         private final SeriesRepository seriesRepository;
-                private final BookRepository bookRepository;
-                private final ChapterRepository chapterRepository;
-                private final CharacterMentionRepository characterMentionRepository;
         private final StoryLinkRepository storyLinkRepository;
                 private final MentionService mentionService;
 
@@ -86,6 +78,9 @@ public class CharacterService {
                     }
                     Character character = mapToEntity(request);
                     return characterRepository.save(character)
+                            .flatMap(saved -> mentionService
+                                    .replaceSourceMentions(MentionSourceType.CHARACTER, saved.getId(), saved.getBiography())
+                                    .thenReturn(saved))
                             .map(saved -> toResponse(saved, List.of()));
                 });
     }
@@ -112,12 +107,6 @@ public class CharacterService {
                                                 .thenReturn(saved))
                 .flatMap(this::enrichWithRelationships);
     }
-
-    public Flux<CharacterReferenceResponse> getCharacterReferences(Long characterId) {
-                return characterMentionRepository.findByTargetCharacterId(characterId)
-                                .flatMap(this::toCharacterReference)
-                                .distinct(ref -> ref.getSourceType().name() + ":" + ref.getSourceId());
-        }
 
     @Transactional
     public Mono<Void> deleteCharacter(Long id) {
@@ -237,40 +226,5 @@ public class CharacterService {
             sb.append(character.getLastName());
         }
         return sb.toString().trim();
-    }
-
-    private Mono<CharacterReferenceResponse> toCharacterReference(CharacterMention mention) {
-        MentionSourceType sourceType = MentionSourceType.valueOf(mention.getSourceType());
-
-        return switch (sourceType) {
-            case SERIES -> seriesRepository.findById(mention.getSourceId())
-                    .map(series -> CharacterReferenceResponse.builder()
-                            .sourceType(sourceType)
-                            .sourceId(series.getId())
-                            .sourceTitle(series.getTitle())
-                            .excerpt(mention.getMentionText())
-                            .build());
-            case BOOK -> bookRepository.findById(mention.getSourceId())
-                    .map(book -> CharacterReferenceResponse.builder()
-                            .sourceType(sourceType)
-                            .sourceId(book.getId())
-                            .sourceTitle(book.getTitle())
-                            .excerpt(mention.getMentionText())
-                            .build());
-            case CHAPTER -> chapterRepository.findById(mention.getSourceId())
-                    .map(chapter -> CharacterReferenceResponse.builder()
-                            .sourceType(sourceType)
-                            .sourceId(chapter.getId())
-                            .sourceTitle(chapter.getTitle())
-                            .excerpt(mention.getMentionText())
-                            .build());
-            case CHARACTER -> characterRepository.findById(mention.getSourceId())
-                    .map(sourceCharacter -> CharacterReferenceResponse.builder()
-                            .sourceType(sourceType)
-                            .sourceId(sourceCharacter.getId())
-                            .sourceTitle(buildDisplayName(sourceCharacter))
-                            .excerpt(mention.getMentionText())
-                            .build());
-        };
     }
 }

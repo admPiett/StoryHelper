@@ -33,10 +33,19 @@ export function LocationPage() {
   const bookIdParam = searchParams.get('bookId')
   const seriesId = seriesIdParam ? Number(seriesIdParam) : undefined
   const bookId = bookIdParam ? Number(bookIdParam) : undefined
+  // ?location= opens that location, as links to a location's page do.
+  const locationParam = searchParams.get('location')
+  const requestedLocationId = locationParam ? Number(locationParam) : undefined
 
   const [locations, setLocations] = useState<Location[]>([])
   const [selectedLocation, setSelectedLocation] = useState<LocationDetail | undefined>()
-  const [selectedLocationId, setSelectedLocationId] = useState<number | undefined>()
+  const [selectedLocationId, setSelectedLocationId] = useState<number | undefined>(requestedLocationId)
+  // Following a link to another location while this page is open selects it too.
+  const [followedLocationId, setFollowedLocationId] = useState(requestedLocationId)
+  if (requestedLocationId !== followedLocationId) {
+    setFollowedLocationId(requestedLocationId)
+    if (requestedLocationId != null) setSelectedLocationId(requestedLocationId)
+  }
   const [search, setSearch] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
@@ -66,7 +75,8 @@ export function LocationPage() {
       })
       setLocations(data.content)
       setSelectedLocationId((current) => {
-        if (current && data.content.some((location) => location.id === current)) {
+        // The location asked for stays open even when the list (or its search) leaves it out.
+        if (current && (current === requestedLocationId || data.content.some((location) => location.id === current))) {
           return current
         }
         return data.content[0]?.id
@@ -76,7 +86,7 @@ export function LocationPage() {
     } finally {
       setIsLoading(false)
     }
-  }, [bookId, seriesId])
+  }, [bookId, seriesId, requestedLocationId])
 
   const loadLocationDetail = useCallback(async (locationId: number) => {
     try {

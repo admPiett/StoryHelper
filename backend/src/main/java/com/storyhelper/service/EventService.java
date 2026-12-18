@@ -4,23 +4,19 @@ import com.storyhelper.dto.EventDetailResponse;
 import com.storyhelper.dto.EventDetailResponse.LinkSummary;
 import com.storyhelper.dto.EventRequest;
 import com.storyhelper.dto.EventResponse;
+import com.storyhelper.dto.MentionSourceType;
 import com.storyhelper.dto.PaginatedResponse;
 import com.storyhelper.model.Book;
 import com.storyhelper.model.Chapter;
-import com.storyhelper.model.Character;
 import com.storyhelper.model.ElementKind;
 import com.storyhelper.model.ElementLinkType;
 import com.storyhelper.model.Event;
-import com.storyhelper.model.Location;
 import com.storyhelper.model.Series;
 import com.storyhelper.repository.BookRepository;
 import com.storyhelper.repository.ChapterRepository;
-import com.storyhelper.repository.CharacterRepository;
-import com.storyhelper.repository.ElementLinkRepository;
 import com.storyhelper.repository.ElementSeriesRepository;
 import com.storyhelper.repository.EventQueryRepository;
 import com.storyhelper.repository.EventRepository;
-import com.storyhelper.repository.LocationRepository;
 import com.storyhelper.repository.SeriesRepository;
 import com.storyhelper.repository.StoryLink;
 import com.storyhelper.repository.StoryLinkRepository;
@@ -63,16 +59,13 @@ public class EventService {
     private final SeriesRepository seriesRepository;
     private final BookRepository bookRepository;
     private final ChapterRepository chapterRepository;
-    private final CharacterRepository characterRepository;
-    private final LocationRepository locationRepository;
+    private final MentionService mentionService;
 
     /** The links in a request, cleaned of nulls and duplicates. */
-    private record Links(List<Long> seriesIds, List<Long> bookIds, List<Long> chapterIds,
-                         List<Long> characterIds, List<Long> locationIds) {
+    private record Links(List<Long> seriesIds, List<Long> bookIds, List<Long> chapterIds) {
 
         static Links of(EventRequest request) {
-            return new Links(clean(request.getSeriesIds()), clean(request.getBookIds()), clean(request.getChapterIds()),
-                    clean(request.getCharacterIds()), clean(request.getLocationIds()));
+            return new Links(clean(request.getSeriesIds()), clean(request.getBookIds()), clean(request.getChapterIds()));
         }
 
         private static List<Long> clean(List<Long> ids) {
@@ -127,7 +120,7 @@ public class EventService {
                 .then(placement.resolve(ElementKind.EVENT, null, links.seriesIds(), links.bookIds(), links.chapterIds()))
                 .flatMap(target -> Mono.defer(() -> eventRepository.save(applyFields(new Event(), request, target.seriesIds())))
                         .flatMap(saved -> placement.apply(ElementKind.EVENT, saved.getId(), target)
-                                .then(saveLinks(saved.getId(), links))
+                                .then(saveMentions(saved))
                                 .thenReturn(saved)))
                 .flatMap(this::toDetail);
     }
@@ -146,7 +139,7 @@ public class EventService {
                                             .then(Mono.defer(() -> eventRepository.save(changed)));
                                 })
                                 .flatMap(saved -> placement.apply(ElementKind.EVENT, id, target)
-                                        .then(saveLinks(id, links))
+                                        .then(saveMentions(saved))
                                         .thenReturn(saved))))
                 .flatMap(this::toDetail);
     }
@@ -204,11 +197,7 @@ public class EventService {
                 links.bookIds(), "Book").then();
         Mono<Void> chapters = requireAll(chapterRepository.findAllById(links.chapterIds()), Chapter::getId,
                 links.chapterIds(), "Chapter").then();
-        Mono<Void> characters = requireAll(characterRepository.findAllById(links.characterIds()), Character::getId,
-                links.characterIds(), "Character").then();
-        Mono<Void> locations = requireAll(locationRepository.findAllById(links.locationIds()), Location::getId,
-                links.locationIds(), "Location").then();
-        return series.then(books).then(chapters).then(characters).then(locations);
+        return series.then(books).then(chapters);
     }
 
     /** All wanted ids must be found; returns what was found. */
@@ -241,11 +230,9 @@ public class EventService {
         return event;
     }
 
-    private Mono<Void> saveLinks(Long eventId, Links links) {
-        return elementLinks.replace(ElementLinkType.EVENT_CHARACTER, eventId,
-                        ElementLinkService.plain(ElementLinkType.EVENT_CHARACTER, links.characterIds()))
-                .then(elementLinks.replace(ElementLinkType.EVENT_LOCATION, eventId,
-                        ElementLinkService.plain(ElementLinkType.EVENT_LOCATION, links.locationIds())));
+    /** The description's {{mentions}}, which must each name an element. */
+    private Mono<Void> saveMentions(Event event) {
+        return mentionService.replaceSourceMentions(MentionSourceType.EVENT, event.getId(), event.getDescription()).then();
     }
 
     private Mono<Event> findOrNotFound(Long id) {
@@ -297,14 +284,8 @@ public class EventService {
                 b -> summary(b.getId(), b.getTitle(), b.getSeriesId()));
         Mono<List<LinkSummary>> chapters = linked(storyLinks.findParentIds(StoryLink.CHAPTER, id), chapterRepository::findAllById,
                 c -> summary(c.getId(), c.getTitle(), c.getBookId()));
-        Mono<List<LinkSummary>> characters = linked(
-                elementLinks.targets(ElementLinkType.EVENT_CHARACTER, id).map(ElementLinkRepository.Row::id),
-                characterRepository::findAllById, c -> summary(c.getId(), CharacterNames.displayName(c), null));
-        Mono<List<LinkSummary>> locations = linked(
-                elementLinks.targets(ElementLinkType.EVENT_LOCATION, id).map(ElementLinkRepository.Row::id),
-                locationRepository::findAllById, l -> summary(l.getId(), l.getName(), null));
 
-        return Mono.zip(series, books, chapters, characters, locations, eventRelationshipService.getRelationships(id))
+        return Mono.zip(series, books, chapters, eventRelationshipService.getRelationships(id))
                 .map(t -> EventDetailResponse.builder()
                         .id(id)
                         .name(event.getName())
@@ -316,9 +297,7 @@ public class EventService {
                         .associatedSeries(t.getT1())
                         .associatedBooks(t.getT2())
                         .associatedChapters(t.getT3())
-                        .characters(t.getT4())
-                        .locations(t.getT5())
-                        .relationships(t.getT6())
+                        .relationships(t.getT4())
                         .createdAt(event.getCreatedAt())
                         .updatedAt(event.getUpdatedAt())
                         .build());

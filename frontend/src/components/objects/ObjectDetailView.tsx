@@ -4,10 +4,12 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { ObjectIcon } from '@/components/objects/ObjectIcon'
+import { MentionText } from '@/components/MentionText'
+import { ElementLinks } from '@/components/elements/ElementLinks'
+import { MentionReferences } from '@/components/elements/MentionReferences'
 import type { StoryObjectDetail } from '@/lib/api'
-import { buildCharacterDetailPath } from '@/lib/characterRoutes'
 import { KINDS, roleLabel } from '@/lib/kinds'
-import { OBJECT_CHARACTER_ROLES, categoryLabel } from '@/lib/objects'
+import { categoryLabel } from '@/lib/objects'
 
 interface ObjectDetailViewProps {
   object?: StoryObjectDetail
@@ -56,21 +58,19 @@ export function ObjectDetailView({ object, onEdit }: ObjectDetailViewProps) {
         </Button>
       </div>
 
-      <p className="whitespace-pre-wrap text-sm text-muted-foreground">{object.description || 'No description provided.'}</p>
+      {object.description ? (
+        <MentionText
+          text={object.description}
+          sourceType="OBJECT"
+          sourceId={object.id}
+          className="whitespace-pre-wrap text-sm text-muted-foreground"
+        />
+      ) : (
+        <p className="text-sm text-muted-foreground">No description provided.</p>
+      )}
 
       <Separator />
 
-      <RowGroup
-        label="Characters"
-        empty="No characters yet."
-        rows={object.characters.map((character) => ({
-          key: character.id,
-          title: character.name,
-          to: buildCharacterDetailPath(character.id),
-          meta: roleLabel(OBJECT_CHARACTER_ROLES, character.role),
-          notes: character.notes,
-        }))}
-      />
       <RowGroup
         label="Books"
         empty="Not in any book yet."
@@ -93,6 +93,14 @@ export function ObjectDetailView({ object, onEdit }: ObjectDetailViewProps) {
           notes: chapter.notes,
         }))}
       />
+
+      <Separator />
+
+      <ElementLinks element={{ id: object.id, kind: 'OBJECT', name: object.name, seriesIds: [object.seriesId] }} />
+
+      <Separator />
+
+      <MentionReferences elementId={object.id} />
     </section>
   )
 }

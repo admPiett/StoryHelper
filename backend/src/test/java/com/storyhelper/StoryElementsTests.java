@@ -8,7 +8,7 @@ import com.storyhelper.dto.ElementSummary;
 import com.storyhelper.dto.EventRequest;
 import com.storyhelper.dto.LocationDetailResponse;
 import com.storyhelper.dto.LocationRequest;
-import com.storyhelper.dto.ObjectDtos.CharacterRole;
+import com.storyhelper.dto.ElementLinkDtos.LinkRequest;
 import com.storyhelper.dto.ObjectDtos.ObjectRequest;
 import com.storyhelper.dto.PaginatedResponse;
 import com.storyhelper.model.Character;
@@ -25,6 +25,7 @@ import com.storyhelper.service.CharacterBookService;
 import com.storyhelper.service.CharacterChapterService;
 import com.storyhelper.service.CharacterService;
 import com.storyhelper.service.ElementPlacementService;
+import com.storyhelper.service.ElementLinkService;
 import com.storyhelper.service.ElementService;
 import com.storyhelper.service.ElementPlacementService.Placement;
 import com.storyhelper.service.EventRelationshipService;
@@ -80,13 +81,14 @@ class StoryElementsTests {
     @Autowired private BookPageService bookPageService;
     @Autowired private ElementPlacementService placementService;
     @Autowired private ElementService elementService;
+    @Autowired private ElementLinkService linkService;
 
     // --- Setup ---
 
     @Test
     void flywayBuiltTheSchemaAndLoadedTheSampleData() {
         MigrationInfo[] applied = flyway.info().applied();
-        assertThat(applied).extracting(MigrationInfo::getDescription).containsExactly("story elements", "sample data");
+        assertThat(applied).extracting(MigrationInfo::getDescription).containsExactly("story elements", "link roles", "sample data");
         assertThat(applied).allMatch(info -> info.getState().isApplied() && !info.getState().isFailed());
     }
 
@@ -298,7 +300,7 @@ class StoryElementsTests {
         // Each form lists both books: the first link stays as it was, the second is new and gets the default role.
         locationService.updateLocation(bree, LocationRequest.builder().name(town).type("Town")
                 .seriesIds(List.of(s.seriesId)).bookIds(List.of(s.bookId, second)).build()).block();
-        objectService.updateObject(anduril, new ObjectRequest(s.seriesId, sword, "WEAPON", null, List.of(),
+        objectService.updateObject(anduril, new ObjectRequest(s.seriesId, sword, "WEAPON", null,
                 List.of(s.bookId, second), List.of())).block();
 
         BookPageResponse first = bookPageService.getPage(s.bookId).block();
@@ -367,11 +369,11 @@ class StoryElementsTests {
         assertThat(placement(sting)).isEqualTo(placed(s.seriesId, Set.of(s.bookId), Set.of(s.chapterId)));
         expectStatus(chapterPageService.saveElement(elsewhere.chapterId, sting, plain()), HttpStatus.BAD_REQUEST,
                 "\"" + name + "\" belongs to a different series");
-        expectStatus(objectService.updateObject(sting, new ObjectRequest(s.seriesId, name, "WEAPON", null, List.of(),
+        expectStatus(objectService.updateObject(sting, new ObjectRequest(s.seriesId, name, "WEAPON", null,
                 List.of(elsewhere.bookId), List.of())), HttpStatus.BAD_REQUEST, "\"Book one\" belongs to a different series");
 
         // Moving it to another series takes it out of the old series' books and chapters.
-        objectService.updateObject(sting, new ObjectRequest(elsewhere.seriesId, name, "WEAPON", null, List.of(),
+        objectService.updateObject(sting, new ObjectRequest(elsewhere.seriesId, name, "WEAPON", null,
                 List.of(), List.of(elsewhere.chapterId))).block();
         assertThat(placement(sting)).isEqualTo(placed(elsewhere.seriesId, Set.of(elsewhere.bookId), Set.of(elsewhere.chapterId)));
         assertThat(objectService.getObject(sting).block().seriesId()).isEqualTo(elsewhere.seriesId);
@@ -385,9 +387,10 @@ class StoryElementsTests {
         Long frodo = character(s.seriesId, "Frodo");
         characterChapterService.associateCharacterToChapter(frodo, s.chapterId).block();
         Long ring = objectService.createObject(new ObjectRequest(s.seriesId, "Ring " + UUID.randomUUID(), "JEWELRY", null,
-                List.of(new CharacterRole(frodo, "CARRIER", null)), List.of(), List.of())).block().id();
-        Long party = eventService.createEvent(EventRequest.builder().name("Party").type("Misc")
-                .characterIds(List.of(frodo)).build()).block().getId();
+                List.of(), List.of())).block().id();
+        linkService.save(ring, frodo, new LinkRequest("CARRIER", null)).block();
+        Long party = eventService.createEvent(EventRequest.builder().name("Party").type("Misc").build()).block().getId();
+        linkService.save(party, frodo, null).block();
         String mention = "Frodo " + UUID.randomUUID();
         sql("INSERT INTO element_mentions (source_type, source_id, target_element_id, mention_text) VALUES ('CHAPTER', :a, :b, '"
                 + mention + "')", s.chapterId, frodo).block();
@@ -397,8 +400,8 @@ class StoryElementsTests {
         assertThat(references(frodo)).isZero();
         assertThat(count("SELECT COUNT(*) AS n FROM element_mentions WHERE mention_text = '" + mention
                 + "' AND target_element_id IS NULL")).isEqualTo(1);
-        assertThat(objectService.getObject(ring).block().characters()).isEmpty();
-        assertThat(eventService.getEventDetail(party).block().getCharacters()).isEmpty();
+        assertThat(linkService.linksOf(ring).block()).isEmpty();
+        assertThat(linkService.linksOf(party).block()).isEmpty();
     }
 
     @Test
@@ -410,15 +413,15 @@ class StoryElementsTests {
         locationService.addContainedLocation(region, town).block();
         locationService.addContainedLocation(town, inn).block();
         chapterPageService.saveElement(s.chapterId, town, plain()).block();
-        Long party = eventService.createEvent(EventRequest.builder().name("Party").type("Misc")
-                .locationIds(List.of(town)).build()).block().getId();
+        Long party = eventService.createEvent(EventRequest.builder().name("Party").type("Misc").build()).block().getId();
+        linkService.save(party, town, null).block();
 
         locationService.deleteLocation(town).block();
 
         assertThat(references(town)).isZero();
         assertThat(locationService.getLocationDetail(region).block().getContainedLocations()).isEmpty();
         assertThat(locationService.getLocationDetail(inn).block().getParentLocations()).isEmpty();
-        assertThat(eventService.getEventDetail(party).block().getLocations()).isEmpty();
+        assertThat(linkService.linksOf(party).block()).isEmpty();
     }
 
     @Test
@@ -426,7 +429,8 @@ class StoryElementsTests {
         Story s = story();
         Long frodo = character(s.seriesId, "Frodo");
         Long party = eventService.createEvent(EventRequest.builder().name("Party").type("Misc")
-                .chapterIds(List.of(s.chapterId)).characterIds(List.of(frodo)).build()).block().getId();
+                .chapterIds(List.of(s.chapterId)).build()).block().getId();
+        linkService.save(party, frodo, null).block();
         Long journey = event("Journey " + UUID.randomUUID());
         relationshipService.addRelationship(party, EventRelationshipRequest.builder()
                 .kind(EventRelationKind.BEFORE).targetEventId(journey).build()).block();
@@ -443,7 +447,8 @@ class StoryElementsTests {
         Story s = story();
         Long frodo = character(s.seriesId, "Frodo");
         Long ring = objectService.createObject(new ObjectRequest(s.seriesId, "Ring " + UUID.randomUUID(), "JEWELRY", null,
-                List.of(new CharacterRole(frodo, "OWNER", null)), List.of(), List.of(s.chapterId))).block().id();
+                List.of(), List.of(s.chapterId))).block().id();
+        linkService.save(ring, frodo, null).block();
 
         objectService.deleteObject(ring).block();
 
@@ -488,7 +493,7 @@ class StoryElementsTests {
     }
 
     private Long object(Long seriesId, String name) {
-        return objectService.createObject(new ObjectRequest(seriesId, name, "WEAPON", null, List.of(), List.of(), List.of()))
+        return objectService.createObject(new ObjectRequest(seriesId, name, "WEAPON", null, List.of(), List.of()))
                 .block().id();
     }
 

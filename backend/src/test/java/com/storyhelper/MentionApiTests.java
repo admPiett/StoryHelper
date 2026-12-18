@@ -49,8 +49,8 @@ class MentionApiTests {
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
-                .jsonPath("$[0].characterId").exists()
-                .jsonPath("$[0].displayName").value(v -> ((String) v).contains("Aria"))
-                .jsonPath("$[0].disambiguationLabel").isNotEmpty();
+                .jsonPath("$[0].elementId").exists()
+                .jsonPath("$[0].name").value(v -> org.assertj.core.api.Assertions.assertThat((String) v).contains("Aria"))
+                .jsonPath("$[0].kind").isEqualTo("CHARACTER");
     }
 }

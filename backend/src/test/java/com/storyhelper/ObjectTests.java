@@ -1,7 +1,7 @@
 package com.storyhelper;
 
 import com.storyhelper.dto.ChapterLinkRequest;
-import com.storyhelper.dto.ObjectDtos.CharacterRole;
+import com.storyhelper.dto.ElementLinkDtos.LinkRequest;
 import com.storyhelper.dto.ObjectDtos.ObjectDetailResponse;
 import com.storyhelper.dto.ObjectDtos.ObjectRequest;
 import com.storyhelper.dto.ObjectDtos.ObjectResponse;
@@ -15,6 +15,7 @@ import com.storyhelper.service.BookPageService;
 import com.storyhelper.service.BookService;
 import com.storyhelper.service.ChapterPageService;
 import com.storyhelper.service.ChapterService;
+import com.storyhelper.service.ElementLinkService;
 import com.storyhelper.service.ObjectService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ObjectTests {
 
     @Autowired private ObjectService objectService;
+    @Autowired private ElementLinkService linkService;
     @Autowired private ChapterPageService chapterPageService;
     @Autowired private BookPageService bookPageService;
     @Autowired private ChapterService chapterService;
@@ -50,13 +52,17 @@ class ObjectTests {
         Long gollum = character(seriesId, "Gollum");
 
         ObjectDetailResponse ring = objectService.createObject(new ObjectRequest(seriesId, "  The One Ring ", "jewelry",
-                "A plain gold ring", List.of(new CharacterRole(gollum, "OWNER", "Lost it"), new CharacterRole(bilbo, "CARRIER", null)),
-                List.of(), List.of(chapterId))).block();
+                "A plain gold ring", List.of(), List.of(chapterId))).block();
+        // Links can be made from either end.
+        linkService.save(ring.id(), gollum, new LinkRequest("OWNER", "Lost it")).block();
+        linkService.save(bilbo, ring.id(), new LinkRequest("CARRIER", null)).block();
 
         assertThat(ring.name()).isEqualTo("The One Ring");
         assertThat(ring.category()).isEqualTo("JEWELRY");
-        assertThat(ring.characters()).extracting(c -> c.name() + ":" + c.role()).containsExactly("Gollum:OWNER", "Bilbo:CARRIER");
-        assertThat(ring.characters().get(0).notes()).isEqualTo("Lost it");
+        assertThat(linkService.linksOf(ring.id()).block()).extracting(c -> c.name() + ":" + c.role() + ":" + c.notes())
+                .containsExactly("Gollum:OWNER:Lost it", "Bilbo:CARRIER:null");
+        assertThat(linkService.linksOf(bilbo).block()).extracting(c -> c.name() + ":" + c.role())
+                .containsExactly("The One Ring:CARRIER");
         // The chapter brought its book.
         assertThat(ring.books()).extracting(b -> b.id()).containsExactly(bookId);
         assertThat(ring.chapters()).extracting(c -> c.title()).containsExactly("Riddles in the Dark");
@@ -96,15 +102,22 @@ class ObjectTests {
         expectStatus(objectService.createObject(request(seriesId, "Glamdring", "SPOON")), HttpStatus.BAD_REQUEST, "Category must be one of");
         expectStatus(objectService.createObject(request(seriesId, " ", "WEAPON")), HttpStatus.BAD_REQUEST, "Name is required");
 
+        Long orcrist = objectService.createObject(request(seriesId, "Orcrist", "WEAPON")).block().id();
         Long stranger = character(other, "Stranger");
-        expectStatus(objectService.createObject(new ObjectRequest(seriesId, "Orcrist", "WEAPON", null,
-                List.of(new CharacterRole(stranger, null, null)), List.of(), List.of())), HttpStatus.BAD_REQUEST, "different series");
+        expectStatus(linkService.save(orcrist, stranger, null), HttpStatus.BAD_REQUEST, "\"Stranger\" belongs to a different series");
         Long otherBook = bookService.createBook(other, "Elsewhere", null, 1).block().getId();
-        expectStatus(objectService.createObject(new ObjectRequest(seriesId, "Orcrist", "WEAPON", null,
-                List.of(), List.of(otherBook), List.of())), HttpStatus.BAD_REQUEST, "different series");
+        expectStatus(objectService.createObject(new ObjectRequest(seriesId, "Glamdring", "WEAPON", null,
+                List.of(otherBook), List.of())), HttpStatus.BAD_REQUEST, "different series");
         Long me = character(seriesId, "Thorin");
-        expectStatus(objectService.createObject(new ObjectRequest(seriesId, "Orcrist", "WEAPON", null,
-                List.of(new CharacterRole(me, "KING", null)), List.of(), List.of())), HttpStatus.BAD_REQUEST, "role must be one of");
+        expectStatus(linkService.save(orcrist, me, new LinkRequest("KING", null)), HttpStatus.BAD_REQUEST,
+                "Object–character link role must be one of: OWNER, CARRIER, CREATOR, HANDLER, OTHER");
+
+        // Its characters are in its series, so it can't move to another while it has any.
+        linkService.save(me, orcrist, null).block();
+        expectStatus(objectService.updateObject(orcrist, request(other, "Orcrist", "WEAPON")), HttpStatus.CONFLICT,
+                "\"Orcrist\" is linked to characters in its series. Remove those links before moving it to another series.");
+        linkService.remove(orcrist, me).block();
+        assertThat(objectService.updateObject(orcrist, request(other, "Orcrist", "WEAPON")).block().seriesId()).isEqualTo(other);
     }
 
     @Test
@@ -112,19 +125,19 @@ class ObjectTests {
         Long seriesId = series();
         Long bookId = bookService.createBook(seriesId, "Book", null, 1).block().getId();
         Long chapterId = chapterService.createChapter(bookId, "Chapter", null, 1).block().getId();
-        Long id = objectService.createObject(new ObjectRequest(seriesId, "Sting", "WEAPON", null, List.of(),
+        Long id = objectService.createObject(new ObjectRequest(seriesId, "Sting", "WEAPON", null,
                 List.of(), List.of(chapterId))).block().id();
         chapterPageService.saveElement(chapterId, id, new ChapterLinkRequest("USED", true, "Kills spiders")).block();
 
         ObjectDetailResponse updated = objectService.updateObject(id, new ObjectRequest(seriesId, "Sting", "WEAPON",
-                "Glows blue", List.of(), List.of(bookId), List.of(chapterId))).block();
+                "Glows blue", List.of(bookId), List.of(chapterId))).block();
         assertThat(updated.description()).isEqualTo("Glows blue");
         assertThat(updated.chapters().get(0).role()).isEqualTo("USED");
         assertThat(updated.chapters().get(0).important()).isTrue();
         assertThat(updated.chapters().get(0).notes()).isEqualTo("Kills spiders");
 
         // Dropping the chapter unlinks it; the book stays because it's still listed.
-        updated = objectService.updateObject(id, new ObjectRequest(seriesId, "Sting", "WEAPON", null, List.of(),
+        updated = objectService.updateObject(id, new ObjectRequest(seriesId, "Sting", "WEAPON", null,
                 List.of(bookId), List.of())).block();
         assertThat(updated.chapters()).isEmpty();
         assertThat(updated.books()).hasSize(1);
@@ -156,10 +169,13 @@ class ObjectTests {
     void deletingRemovesTheObjectAndItsLinks() {
         Long seriesId = series();
         Long bookId = bookService.createBook(seriesId, "Book", null, 1).block().getId();
+        Long thorin = character(seriesId, "Thorin");
         Long id = objectService.createObject(new ObjectRequest(seriesId, "Arkenstone", "ARTIFACT", null,
-                List.of(new CharacterRole(character(seriesId, "Thorin"), "OWNER", null)), List.of(bookId), List.of())).block().id();
+                List.of(bookId), List.of())).block().id();
+        linkService.save(id, thorin, null).block();
 
         objectService.deleteObject(id).block();
+        assertThat(linkService.linksOf(thorin).block()).isEmpty();
         assertThat(bookPageService.getPage(bookId).block().elements(ElementKind.OBJECT)).isEmpty();
         expectStatus(objectService.getObject(id), HttpStatus.NOT_FOUND, "Object not found");
     }
@@ -171,7 +187,7 @@ class ObjectTests {
     }
 
     private static ObjectRequest request(Long seriesId, String name, String category) {
-        return new ObjectRequest(seriesId, name, category, null, List.of(), List.of(), List.of());
+        return new ObjectRequest(seriesId, name, category, null, List.of(), List.of());
     }
 
     private Long series() {

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { mentionApi, type MentionSourceType, extractApiError } from '@/lib/api'
+import { mentionApi, type MentionSourceType, type MentionSuggestion, extractApiError } from '@/lib/api'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
+import { KINDS, typeLabel } from '@/lib/kinds'
 import { buildMentionToken, getMentionTriggerContext, replaceMentionQuery } from '@/lib/mentions'
 
-interface CharacterMentionInputProps {
+interface MentionInputProps {
   id?: string
   value: string
   onChange: (value: string) => void
@@ -14,13 +15,16 @@ interface CharacterMentionInputProps {
   className?: string
 }
 
-interface Suggestion {
-  characterId: number
-  displayName: string
-  disambiguationLabel?: string
+/** "Location · Town": what a suggestion is, so names that repeat can be told apart. */
+function describeSuggestion(suggestion: MentionSuggestion): string {
+  return [KINDS[suggestion.kind].label, typeLabel(suggestion.kind, suggestion.type)].filter(Boolean).join(' · ')
 }
 
-export function CharacterMentionInput({
+/**
+ * A description field where typing {{ suggests characters, locations, events and objects to mention.
+ * Those in the description's own series come first.
+ */
+export function MentionInput({
   id,
   value,
   onChange,
@@ -28,8 +32,8 @@ export function CharacterMentionInput({
   sourceId,
   placeholder,
   className,
-}: CharacterMentionInputProps) {
-  const [suggestions, setSuggestions] = useState<Suggestion[]>([])
+}: MentionInputProps) {
+  const [suggestions, setSuggestions] = useState<MentionSuggestion[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [cursorPosition, setCursorPosition] = useState(value.length)
@@ -53,7 +57,7 @@ export function CharacterMentionInput({
       setError(null)
 
       try {
-        const response = await mentionApi.getSuggestions(triggerContext.query)
+        const response = await mentionApi.getSuggestions(triggerContext.query, { sourceType, sourceId })
         if (!cancelled) {
           setSuggestions(response.data)
         }
@@ -103,7 +107,7 @@ export function CharacterMentionInput({
         <div className="rounded-md border bg-background p-2 text-sm">
           {isLoading && <p className="text-muted-foreground">Loading suggestions...</p>}
           {!isLoading && !suggestions.length && !error && (
-            <p className="text-muted-foreground">No matching characters found.</p>
+            <p className="text-muted-foreground">Nothing with that name yet.</p>
           )}
           {error && <p className="text-destructive">{error}</p>}
 
@@ -111,16 +115,14 @@ export function CharacterMentionInput({
             <div className="space-y-1" role="listbox" aria-label="Mention suggestions">
               {suggestions.map((suggestion) => (
                 <Button
-                  key={`${suggestion.characterId}-${suggestion.displayName}`}
+                  key={suggestion.elementId}
                   type="button"
                   variant="ghost"
                   className="h-auto w-full justify-start px-2 py-1 text-left"
-                  onClick={() => handleSelectSuggestion(suggestion.displayName)}
+                  onClick={() => handleSelectSuggestion(suggestion.name)}
                 >
-                  <span>{buildMentionToken(suggestion.displayName)}</span>
-                  {suggestion.disambiguationLabel && (
-                    <span className="ml-2 text-xs text-muted-foreground">{suggestion.disambiguationLabel}</span>
-                  )}
+                  <span>{buildMentionToken(suggestion.name)}</span>
+                  <span className="ml-2 text-xs text-muted-foreground">{describeSuggestion(suggestion)}</span>
                 </Button>
               ))}
             </div>

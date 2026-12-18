@@ -1,5 +1,6 @@
 package com.storyhelper.repository;
 
+import com.storyhelper.model.ElementKind;
 import com.storyhelper.model.ElementLinkType;
 import io.r2dbc.spi.Readable;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +26,10 @@ public class ElementLinkRepository {
 
     /** A link seen from its source: the target, the role and notes. */
     public record Row(Long id, String role, String notes) {
+    }
+
+    /** A link seen from either end: the element at the other end, the role and notes. */
+    public record Other(Long id, ElementKind kind, String name, String type, String role, String notes) {
     }
 
     private final DatabaseClient db;
@@ -92,6 +97,30 @@ public class ElementLinkRepository {
                 .all();
     }
 
+    /** Every link the element has, from either end, with the element at the other end. */
+    public Flux<Other> findAll(Long elementId) {
+        return db.sql("SELECT e.id, e.kind, e.name, e.type, x.role, x.notes FROM ("
+                        + "SELECT target_id AS other_id, role, notes FROM element_links WHERE source_id = :id"
+                        + " UNION ALL SELECT source_id, role, notes FROM element_links WHERE target_id = :id) x"
+                        + " JOIN story_elements e ON e.id = x.other_id")
+                .bind("id", elementId)
+                .map(row -> new Other(row.get("id", Long.class), ElementKind.valueOf(row.get("kind", String.class)),
+                        row.get("name", String.class), row.get("type", String.class),
+                        row.get("role", String.class), row.get("notes", String.class)))
+                .all();
+    }
+
+    /** How many links the element has to elements of a kind, from either end. */
+    public Mono<Long> countWithKind(Long elementId, ElementKind kind) {
+        return db.sql("SELECT COUNT(*) AS n FROM element_links l JOIN story_elements e"
+                        + " ON e.id = CASE WHEN l.source_id = :id THEN l.target_id ELSE l.source_id END"
+                        + " WHERE (l.source_id = :id OR l.target_id = :id) AND e.kind = :kind")
+                .bind("id", elementId)
+                .bind("kind", kind.name())
+                .map(row -> row.get("n", Long.class))
+                .one();
+    }
+
     /** Inserts the link or updates its role and notes. */
     public Mono<Void> save(Long sourceId, Long targetId, String role, String notes) {
         return db.sql("SELECT COUNT(*) AS n FROM element_links WHERE source_id = :sourceId AND target_id = :targetId")
@@ -109,6 +138,15 @@ public class ElementLinkRepository {
                             .bind("role", role);
                     return Bind.nullable(spec, "notes", notes, String.class).then();
                 });
+    }
+
+    /** Deletes the link between two elements, whichever end it's stored from. */
+    public Mono<Long> deleteBetween(Long a, Long b) {
+        return db.sql("DELETE FROM element_links WHERE (source_id = :a AND target_id = :b) OR (source_id = :b AND target_id = :a)")
+                .bind("a", a)
+                .bind("b", b)
+                .fetch()
+                .rowsUpdated();
     }
 
     public Mono<Long> delete(Long sourceId, Long targetId) {

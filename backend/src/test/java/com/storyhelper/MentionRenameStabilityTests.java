@@ -34,7 +34,7 @@ class MentionRenameStabilityTests {
                 .expectStatus().isOk();
 
         webTestClient.get()
-                .uri("/api/characters/{id}/references", target.getId())
+                .uri("/api/elements/{id}/references", target.getId())
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -53,7 +53,7 @@ class MentionRenameStabilityTests {
                 .expectStatus().isOk();
 
         webTestClient.get()
-                .uri("/api/characters/{id}/references", target.getId())
+                .uri("/api/elements/{id}/references", target.getId())
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()

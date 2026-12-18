@@ -59,13 +59,14 @@ export function MentionText({ text, sourceType, sourceId, className }: MentionTe
         return
       }
 
-      const link = target.closest('a[data-character-id]')
+      // Mentions link to pages in the app: open them without reloading.
+      const link = target.closest('a[data-element-id]')
       if (!(link instanceof HTMLAnchorElement)) {
         return
       }
 
       const href = link.getAttribute('href')
-      if (!href?.startsWith('/characters/')) {
+      if (!href?.startsWith('/')) {
         return
       }
 

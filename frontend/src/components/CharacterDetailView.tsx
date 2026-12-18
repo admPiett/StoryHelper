@@ -4,7 +4,9 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { MentionText } from '@/components/MentionText'
-import type { Character, CharacterReferenceItem } from '@/lib/api'
+import { ElementLinks } from '@/components/elements/ElementLinks'
+import { MentionReferences } from '@/components/elements/MentionReferences'
+import type { Character } from '@/lib/api'
 import { buildCharacterDisplayName } from '@/lib/characters'
 
 export type CharacterDetailStatus = 'loading' | 'ready' | 'error' | 'not-found'
@@ -12,29 +14,14 @@ export type CharacterDetailStatus = 'loading' | 'ready' | 'error' | 'not-found'
 interface CharacterDetailViewProps {
   status: CharacterDetailStatus
   character?: Character
-  referenceItems: CharacterReferenceItem[]
   onBackToList: () => void
   onManageRelationships?: () => void
   onRetry?: () => void
 }
 
-function groupReferenceItems(referenceItems: CharacterReferenceItem[]): Array<[string, CharacterReferenceItem[]]> {
-  return Object.entries(
-    referenceItems.reduce<Record<string, CharacterReferenceItem[]>>((accumulator, item) => {
-      const key = item.sourceType
-      if (!accumulator[key]) {
-        accumulator[key] = []
-      }
-      accumulator[key].push(item)
-      return accumulator
-    }, {}),
-  )
-}
-
 export function CharacterDetailView({
   status,
   character,
-  referenceItems,
   onBackToList,
   onManageRelationships,
   onRetry,
@@ -101,8 +88,6 @@ export function CharacterDetailView({
     return null
   }
 
-  const groupedReferenceItems = groupReferenceItems(referenceItems)
-
   return (
     <section className="rounded-xl border bg-card p-6 shadow-sm space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -158,25 +143,18 @@ export function CharacterDetailView({
 
       <Separator />
 
-      <div>
-        <p className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Mentioned In</p>
-        {groupedReferenceItems.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No references found.</p>
-        ) : (
-          <div className="space-y-2 text-sm">
-            {groupedReferenceItems.map(([sourceType, items]) => (
-              <div key={sourceType}>
-                <p className="font-medium">{sourceType}</p>
-                <ul className="list-disc pl-5 text-muted-foreground">
-                  {items.map((item) => (
-                    <li key={`${sourceType}-${item.sourceId}`}>{item.sourceTitle}</li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      <ElementLinks
+        element={{
+          id: character.id,
+          kind: 'CHARACTER',
+          name: buildCharacterDisplayName(character),
+          seriesIds: [character.seriesId],
+        }}
+      />
+
+      <Separator />
+
+      <MentionReferences elementId={character.id} />
     </section>
   )
 }
