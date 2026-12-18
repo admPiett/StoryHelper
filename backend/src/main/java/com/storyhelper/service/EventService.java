@@ -321,8 +321,6 @@ public class EventService {
                         .relationships(t.getT6())
                         .createdAt(event.getCreatedAt())
                         .updatedAt(event.getUpdatedAt())
-                        // Events are deleted outright now; the field stays until the frontend stops reading it.
-                        .isDeleted(false)
                         .build());
     }
 

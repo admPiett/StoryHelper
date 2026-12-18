@@ -61,8 +61,8 @@ class BookPagesTests {
         documentService.saveDraft(DocumentOwner.CHAPTER, council, DocumentKind.TEXT, "<p>Two words.</p>").block();
         documentService.saveDraft(DocumentOwner.CHAPTER, council, DocumentKind.OUTLINE, "[{\"id\":\"a\",\"text\":\"Argue loudly\",\"depth\":0}]").block();
         Long sam = character(f.seriesId, null, "Sam");
-        chapterPageService.saveCharacter(council, sam, new ChapterLinkRequest("POV", null, null)).block();
-        chapterPageService.saveCharacter(council, f.characterId, new ChapterLinkRequest("POV", null, null)).block();
+        chapterPageService.saveElement(council, sam, new ChapterLinkRequest("POV", null, null)).block();
+        chapterPageService.saveElement(council, f.characterId, new ChapterLinkRequest("POV", null, null)).block();
 
         BookPageResponse page = pageService.getPage(f.bookId).block();
         assertThat(page.book().purpose()).isEqualTo("Form the Fellowship");
@@ -86,19 +86,19 @@ class BookPagesTests {
         Fixture f = fixture();
         Long stranger = character(fixture().seriesId, null, "Stranger");
 
-        BookPageResponse page = pageService.saveCharacter(f.bookId, f.characterId,
+        BookPageResponse page = pageService.saveElement(f.bookId, f.characterId,
                 new ChapterLinkRequest("POV", null, " Carries the Ring ")).block();
-        assertThat(page.characters()).extracting(c -> c.id(), c -> c.role(), c -> c.notes())
+        assertThat(page.elements(ElementKind.CHARACTER)).extracting(c -> c.id(), c -> c.role(), c -> c.notes())
                 .containsExactly(tuple(f.characterId, "POV", "Carries the Ring"));
-        expectStatus(pageService.saveCharacter(f.bookId, stranger, new ChapterLinkRequest(null, null, null)),
+        expectStatus(pageService.saveElement(f.bookId, stranger, new ChapterLinkRequest(null, null, null)),
                 HttpStatus.BAD_REQUEST, "different series");
 
         // Frodo is only in this book, so he can't leave it.
-        expectStatus(pageService.removeCharacter(f.bookId, f.characterId), HttpStatus.CONFLICT, "at least one book");
+        expectStatus(pageService.removeElement(f.bookId, f.characterId), HttpStatus.CONFLICT, "at least one book");
 
         Long second = bookService.createBook(f.seriesId, "The Two Towers", null, 2).block().getId();
-        pageService.saveCharacter(second, f.characterId, new ChapterLinkRequest(null, null, null)).block();
-        assertThat(pageService.removeCharacter(f.bookId, f.characterId).block().characters()).isEmpty();
+        pageService.saveElement(second, f.characterId, new ChapterLinkRequest(null, null, null)).block();
+        assertThat(pageService.removeElement(f.bookId, f.characterId).block().elements(ElementKind.CHARACTER)).isEmpty();
     }
 
     @Test
@@ -107,15 +107,15 @@ class BookPagesTests {
         Long eventId = eventService.createEvent(EventRequest.builder().name("Weathertop").type("Battle").build())
                 .block().getId();
 
-        BookPageResponse page = pageService.saveEvent(f.bookId, eventId, new ChapterLinkRequest("OCCURS", true, null)).block();
-        assertThat(page.events()).extracting(e -> e.id(), e -> e.important()).containsExactly(tuple(eventId, true));
+        BookPageResponse page = pageService.saveElement(f.bookId, eventId, new ChapterLinkRequest("OCCURS", true, null)).block();
+        assertThat(page.elements(ElementKind.EVENT)).extracting(e -> e.id(), e -> e.important()).containsExactly(tuple(eventId, true));
         assertThat(eventService.getEventDetail(eventId).block().getAssociatedSeries()).extracting(s -> s.getId()).containsExactly(f.seriesId);
 
-        chapterPageService.saveEvent(f.chapterId, eventId, new ChapterLinkRequest(null, null, null)).block();
-        expectStatus(pageService.removeEvent(f.bookId, eventId), HttpStatus.CONFLICT, "Many Meetings");
+        chapterPageService.saveElement(f.chapterId, eventId, new ChapterLinkRequest(null, null, null)).block();
+        expectStatus(pageService.removeElement(f.bookId, eventId), HttpStatus.CONFLICT, "Many Meetings");
 
-        chapterPageService.removeLink(f.chapterId, ElementKind.EVENT, eventId).block();
-        assertThat(pageService.removeEvent(f.bookId, eventId).block().events()).isEmpty();
+        chapterPageService.removeElement(f.chapterId, eventId).block();
+        assertThat(pageService.removeElement(f.bookId, eventId).block().elements(ElementKind.EVENT)).isEmpty();
     }
 
     @Test
@@ -129,20 +129,20 @@ class BookPagesTests {
         Long twin = locationService.createLocation(LocationRequest.builder().name(name).type("Town")
                 .seriesIds(List.of(otherSeries)).build()).block().getId();
 
-        BookPageResponse page = pageService.saveLocation(f.bookId, bree, new ChapterLinkRequest("MAIN_SETTING", true, "The Prancing Pony")).block();
-        assertThat(page.locations()).extracting(l -> l.id(), l -> l.role(), l -> l.notes())
+        BookPageResponse page = pageService.saveElement(f.bookId, bree, new ChapterLinkRequest("MAIN_SETTING", true, "The Prancing Pony")).block();
+        assertThat(page.elements(ElementKind.LOCATION)).extracting(l -> l.id(), l -> l.role(), l -> l.notes())
                 .containsExactly(tuple(bree, "MAIN_SETTING", "The Prancing Pony"));
-        expectStatus(pageService.saveLocation(f.bookId, twin, new ChapterLinkRequest(null, null, null)),
+        expectStatus(pageService.saveElement(f.bookId, twin, new ChapterLinkRequest(null, null, null)),
                 HttpStatus.BAD_REQUEST, "already called");
 
         // Editing the location elsewhere keeps the book link's details.
         locationService.updateLocation(bree, LocationRequest.builder().name(name).type("Town")
                 .seriesIds(List.of(f.seriesId)).bookIds(List.of(f.bookId)).build()).block();
-        assertThat(pageService.getPage(f.bookId).block().locations())
+        assertThat(pageService.getPage(f.bookId).block().elements(ElementKind.LOCATION))
                 .extracting(l -> l.role(), l -> l.notes()).containsExactly(tuple("MAIN_SETTING", "The Prancing Pony"));
 
-        assertThat(pageService.removeLocation(f.bookId, bree).block().locations()).isEmpty();
-        expectStatus(pageService.removeLocation(f.bookId, bree), HttpStatus.NOT_FOUND, "isn't linked to this book");
+        assertThat(pageService.removeElement(f.bookId, bree).block().elements(ElementKind.LOCATION)).isEmpty();
+        expectStatus(pageService.removeElement(f.bookId, bree), HttpStatus.NOT_FOUND, "isn't linked to this book");
     }
 
     @Test

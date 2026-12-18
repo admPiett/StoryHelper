@@ -6,6 +6,7 @@ import com.storyhelper.dto.ObjectDtos.ObjectDetailResponse;
 import com.storyhelper.dto.ObjectDtos.ObjectRequest;
 import com.storyhelper.dto.ObjectDtos.ObjectResponse;
 import com.storyhelper.model.Character;
+import com.storyhelper.model.ElementKind;
 import com.storyhelper.model.Series;
 import com.storyhelper.repository.CharacterRepository;
 import com.storyhelper.repository.SeriesRepository;
@@ -69,7 +70,7 @@ class ObjectTests {
         assertThat(listed.get(0).chapterCount()).isEqualTo(1);
 
         var page = chapterPageService.getPage(chapterId).block();
-        assertThat(page.objects()).extracting(o -> o.name()).containsExactly("The One Ring");
+        assertThat(page.elements(ElementKind.OBJECT)).extracting(o -> o.name()).containsExactly("The One Ring");
     }
 
     @Test
@@ -113,7 +114,7 @@ class ObjectTests {
         Long chapterId = chapterService.createChapter(bookId, "Chapter", null, 1).block().getId();
         Long id = objectService.createObject(new ObjectRequest(seriesId, "Sting", "WEAPON", null, List.of(),
                 List.of(), List.of(chapterId))).block().id();
-        chapterPageService.saveObject(chapterId, id, new ChapterLinkRequest("USED", true, "Kills spiders")).block();
+        chapterPageService.saveElement(chapterId, id, new ChapterLinkRequest("USED", true, "Kills spiders")).block();
 
         ObjectDetailResponse updated = objectService.updateObject(id, new ObjectRequest(seriesId, "Sting", "WEAPON",
                 "Glows blue", List.of(), List.of(bookId), List.of(chapterId))).block();
@@ -137,17 +138,17 @@ class ObjectTests {
         Long id = objectService.createObject(request(seriesId, "Shadowfax", "ANIMAL")).block().id();
 
         // Adding to a chapter adds to its book too, and the book can't drop it while the chapter has it.
-        var chapterPage = chapterPageService.saveObject(chapterId, id, new ChapterLinkRequest(null, true, null)).block();
-        assertThat(chapterPage.objects().get(0).role()).isEqualTo("APPEARS");
-        assertThat(chapterPage.objects().get(0).important()).isTrue();
-        assertThat(bookPageService.getPage(bookId).block().objects()).extracting(o -> o.name()).containsExactly("Shadowfax");
-        expectStatus(bookPageService.removeObject(bookId, id), HttpStatus.CONFLICT, "still in chapter \"Chapter\"");
+        var chapterPage = chapterPageService.saveElement(chapterId, id, new ChapterLinkRequest(null, true, null)).block();
+        assertThat(chapterPage.elements(ElementKind.OBJECT).get(0).role()).isEqualTo("APPEARS");
+        assertThat(chapterPage.elements(ElementKind.OBJECT).get(0).important()).isTrue();
+        assertThat(bookPageService.getPage(bookId).block().elements(ElementKind.OBJECT)).extracting(o -> o.name()).containsExactly("Shadowfax");
+        expectStatus(bookPageService.removeElement(bookId, id), HttpStatus.CONFLICT, "still in chapter \"Chapter\"");
 
-        chapterPageService.removeLink(chapterId, com.storyhelper.model.ElementKind.OBJECT, id).block();
-        assertThat(bookPageService.removeObject(bookId, id).block().objects()).isEmpty();
+        chapterPageService.removeElement(chapterId, id).block();
+        assertThat(bookPageService.removeElement(bookId, id).block().elements(ElementKind.OBJECT)).isEmpty();
 
         Long elsewhere = objectService.createObject(request(series(), "Bill the Pony", "ANIMAL")).block().id();
-        expectStatus(bookPageService.saveObject(bookId, elsewhere, new ChapterLinkRequest(null, null, null)),
+        expectStatus(bookPageService.saveElement(bookId, elsewhere, new ChapterLinkRequest(null, null, null)),
                 HttpStatus.BAD_REQUEST, "different series");
     }
 
@@ -159,7 +160,7 @@ class ObjectTests {
                 List.of(new CharacterRole(character(seriesId, "Thorin"), "OWNER", null)), List.of(bookId), List.of())).block().id();
 
         objectService.deleteObject(id).block();
-        assertThat(bookPageService.getPage(bookId).block().objects()).isEmpty();
+        assertThat(bookPageService.getPage(bookId).block().elements(ElementKind.OBJECT)).isEmpty();
         expectStatus(objectService.getObject(id), HttpStatus.NOT_FOUND, "Object not found");
     }
 

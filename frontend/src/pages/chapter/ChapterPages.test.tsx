@@ -16,8 +16,8 @@ const apiMock = vi.hoisted(() => ({
   chapterPageApi: {
     getPage: vi.fn(),
     saveTiming: vi.fn(),
-    saveLink: vi.fn(),
-    removeLink: vi.fn(),
+    saveElement: vi.fn(),
+    removeElement: vi.fn(),
   },
   documentApi: {
     getDraft: vi.fn(),
@@ -28,10 +28,7 @@ const apiMock = vi.hoisted(() => ({
     restoreVersion: vi.fn(),
   },
   chapterApi: { update: vi.fn(), delete: vi.fn() },
-  characterApi: { getAll: vi.fn() },
-  eventApi: { getAll: vi.fn() },
-  locationApi: { getAll: vi.fn() },
-  objectApi: { getAll: vi.fn() },
+  elementApi: { listAll: vi.fn() },
 }))
 
 vi.mock('@/lib/api', () => ({ ...apiMock, extractApiError: (_: unknown, fallback: string) => fallback }))
@@ -56,18 +53,14 @@ const page: ChapterPage = {
   chapterCount: 3,
   previousChapter: null,
   nextChapter: { id: 6, title: 'The Council of Elrond', orderNumber: 2 },
-  characters: [
-    { id: 10, name: 'Frodo Baggins', role: 'POV', notes: 'Recovering from the wound' },
-    { id: 11, name: 'Bilbo Baggins', role: 'MAJOR', notes: null },
-  ],
-  events: [
-    { id: 20, name: 'Frodo is healed', type: 'Misc', startDay: 18, timelineSeriesId: 1, role: 'OCCURS', important: true, notes: null },
-    { id: 21, name: 'Weathertop', type: 'Battle', startDay: -18, timelineSeriesId: 1, role: 'FLASHBACK', important: false, notes: null },
-  ],
-  locations: [{ id: 30, name: 'Rivendell', type: 'Town', role: 'MAIN_SETTING', important: true, notes: 'The Last Homely House' }],
-  objects: [
-    { id: 40, name: 'Sting', category: 'WEAPON', role: 'USED', important: true, notes: 'Glows near orcs' },
-    { id: 41, name: 'Old map', category: 'DOCUMENT', role: 'MENTIONED', important: false, notes: null },
+  elements: [
+    { id: 10, kind: 'CHARACTER', name: 'Frodo Baggins', role: 'POV', important: false, notes: 'Recovering from the wound' },
+    { id: 11, kind: 'CHARACTER', name: 'Bilbo Baggins', role: 'MAJOR', important: false, notes: null },
+    { id: 30, kind: 'LOCATION', name: 'Rivendell', type: 'Town', role: 'MAIN_SETTING', important: true, notes: 'The Last Homely House' },
+    { id: 20, kind: 'EVENT', name: 'Frodo is healed', type: 'Misc', startDay: 18, timelineSeriesId: 1, role: 'OCCURS', important: true },
+    { id: 21, kind: 'EVENT', name: 'Weathertop', type: 'Battle', startDay: -18, timelineSeriesId: 1, role: 'FLASHBACK', important: false },
+    { id: 40, kind: 'OBJECT', name: 'Sting', type: 'WEAPON', role: 'USED', important: true, notes: 'Glows near orcs' },
+    { id: 41, kind: 'OBJECT', name: 'Old map', type: 'DOCUMENT', role: 'MENTIONED', important: false },
   ],
   outline: { wordCount: 42, updatedAt: '2026-12-17T10:00:00', versionCount: 2 },
   text: { wordCount: 0, updatedAt: null, versionCount: 0 },
@@ -93,7 +86,7 @@ describe('chapter pages', () => {
     apiMock.chapterPageApi.getPage.mockResolvedValue({ data: page })
   })
 
-  it('the overview shows the purpose, the POV and only the key events and locations', async () => {
+  it('the overview shows the purpose, the POV and only the key events, locations and objects', async () => {
     renderAt('/chapter/5')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Many Meetings' })).toBeInTheDocument()
@@ -107,6 +100,7 @@ describe('chapter pages', () => {
     expect(within(pov).queryByText('Bilbo Baggins')).not.toBeInTheDocument()
 
     expect(screen.getByText('Frodo is healed')).toBeInTheDocument()
+    expect(screen.getByText('Happens here · Misc · Day 18')).toBeInTheDocument()
     expect(screen.queryByText('Weathertop')).not.toBeInTheDocument()
     expect(screen.getByText('Rivendell')).toBeInTheDocument()
     expect(screen.getByText('Sting')).toBeInTheDocument()
@@ -121,34 +115,64 @@ describe('chapter pages', () => {
 
   it('the details page changes how a character features and saves notes on leaving the box', async () => {
     const user = userEvent.setup()
-    apiMock.characterApi.getAll.mockResolvedValue({ data: [] })
-    apiMock.eventApi.getAll.mockResolvedValue({ data: { content: [] } })
-    apiMock.locationApi.getAll.mockResolvedValue({ data: { content: [] } })
-    apiMock.objectApi.getAll.mockResolvedValue({ data: { content: [] } })
-    apiMock.chapterPageApi.saveLink.mockResolvedValue({ data: page })
+    apiMock.elementApi.listAll.mockResolvedValue([])
+    apiMock.chapterPageApi.saveElement.mockResolvedValue({ data: page })
     renderAt('/chapter/5/details')
 
     const characters = await screen.findByRole('region', { name: /Characters/ })
+    expect(screen.getAllByRole('region').map((region) => region.querySelector('h2')?.textContent?.trim())).toEqual([
+      'Characters',
+      'Events',
+      'Locations',
+      'Objects',
+    ])
     await user.click(within(characters).getByRole('combobox', { name: 'Role of Bilbo Baggins' }))
     await user.click(await screen.findByRole('option', { name: 'Point of view' }))
-    expect(apiMock.chapterPageApi.saveLink).toHaveBeenCalledWith(5, 'characters', 11, { role: 'POV', important: undefined, notes: undefined })
+    expect(apiMock.chapterPageApi.saveElement).toHaveBeenCalledWith(5, 11, { role: 'POV', important: undefined, notes: undefined })
 
     const notes = within(characters).getByLabelText('Notes on Bilbo Baggins in this chapter')
     await user.type(notes, 'Writing his book')
     await user.tab()
-    expect(apiMock.chapterPageApi.saveLink).toHaveBeenLastCalledWith(5, 'characters', 11, {
+    expect(apiMock.chapterPageApi.saveElement).toHaveBeenLastCalledWith(5, 11, {
       role: 'MAJOR',
       important: undefined,
       notes: 'Writing his book',
     })
 
     const events = screen.getByRole('region', { name: /Events/ })
+    expect(within(events).getByText('Battle · Day −18')).toBeInTheDocument()
     await user.click(within(events).getByRole('checkbox', { checked: false }))
-    expect(apiMock.chapterPageApi.saveLink).toHaveBeenLastCalledWith(5, 'events', 21, {
+    expect(apiMock.chapterPageApi.saveElement).toHaveBeenLastCalledWith(5, 21, {
       role: 'FLASHBACK',
       important: true,
       notes: undefined,
     })
+
+    // Characters and objects are in one series, so only this series' can be added.
+    expect(apiMock.elementApi.listAll).toHaveBeenCalledWith({ kind: 'CHARACTER', seriesId: 1 })
+    expect(apiMock.elementApi.listAll).toHaveBeenCalledWith({ kind: 'OBJECT', seriesId: 1 })
+    expect(apiMock.elementApi.listAll).toHaveBeenCalledWith({ kind: 'EVENT', seriesId: undefined })
+    expect(apiMock.elementApi.listAll).toHaveBeenCalledWith({ kind: 'LOCATION', seriesId: undefined })
+  })
+
+  it('the details page adds an element from its kind\'s section with the kind\'s first role', async () => {
+    const user = userEvent.setup()
+    apiMock.elementApi.listAll.mockImplementation(async ({ kind }: { kind: string }) =>
+      kind === 'LOCATION' ? [{ id: 31, kind: 'LOCATION', name: 'Bree', type: 'Town', seriesIds: [] }] : [],
+    )
+    apiMock.chapterPageApi.saveElement.mockResolvedValue({ data: page })
+    renderAt('/chapter/5/details')
+
+    const locations = await screen.findByRole('region', { name: /Locations/ })
+    const picker = within(locations).getByRole('combobox', { name: 'Location to add' })
+    await waitFor(() => expect(picker).toBeEnabled())
+    await user.click(picker)
+    const bree = await screen.findByRole('option', { name: /^Bree/ })
+    expect(bree).toHaveTextContent('Bree · Town')
+    await user.click(bree)
+    await user.click(within(locations).getByRole('button', { name: 'Add' }))
+
+    expect(apiMock.chapterPageApi.saveElement).toHaveBeenCalledWith(5, 31, { role: 'SETTING' })
   })
 
   it('the write page loads the draft and saves a version only when asked', async () => {

@@ -88,29 +88,26 @@ The UI will be available at `http://localhost:5173`.
 | POST   | `/api/books`                               | Create book (auto-creates stand-alone series when `seriesId` omitted) |
 | PUT    | `/api/books/{id}`                          | Update book (title, description, `purpose`, position) |
 | DELETE | `/api/books/{id}`                          | Delete book, with its chapters, outlines, text and versions |
-| GET    | `/api/books/{id}/page`                     | Book page data: book, series, previous/next book, chapters (description, word counts, POV), linked characters/events/locations with their role and notes, and an outline summary |
-| PUT    | `/api/books/{id}/characters/{characterId}` | Link or update a character (same body and roles as for chapters). The character must be in the book's series |
-| PUT    | `/api/books/{id}/events/{eventId}`         | Link or update an event (same body and roles as for chapters). Also links the event to the book's series |
-| PUT    | `/api/books/{id}/locations/{locationId}`   | Link or update a location (same body and roles as for chapters). Its name must be free in the book; also links it to the book's series |
-| DELETE | `/api/books/{id}/{characters\|events\|locations}/{targetId}` | Unlink from the book. Refused (409) for a character's last book, or an event still linked to one of the book's chapters |
+| GET    | `/api/books/{id}/page`                     | Book page data: book, series, previous/next book, chapters (description, word counts, POV), `elements` (every character, event, location and object in the book, with its kind, type, role, key flag and notes, and an event's days), and an outline summary |
+| PUT    | `/api/books/{id}/elements/{elementId}`     | Add a character, event, location or object to the book, or change how it features there (same body and roles as for chapters). Also adds it to the book's series. A character or object must already be in the book's series, and a location's name must be free in the book and its series |
+| DELETE | `/api/books/{id}/elements/{elementId}`     | Take an element out of the book. Refused (409) while one of the book's chapters has it, and for a character's last book |
 | *      | `/api/books/{id}/documents/outline/...`    | The book's outline: the same draft and version endpoints as a chapter's (below). Books have no text document |
 | GET    | `/api/chapters?bookId={id}`                | List chapters in a book (ordered) |
 | GET    | `/api/chapters/{id}`                       | Get chapter by ID |
 | POST   | `/api/chapters`                            | Create chapter |
 | PUT    | `/api/chapters/{id}`                       | Update chapter (title, description, `purpose`, position) |
 | DELETE | `/api/chapters/{id}`                       | Delete chapter, with its outline, text and versions |
-| GET    | `/api/chapters/{id}/page`                  | Chapter page data: chapter (with `prelude`, `startDay`, `endDay` and `dayZero`), book, series, previous/next chapter, linked characters/events/locations with their role and notes, and outline/text summaries |
+| GET    | `/api/chapters/{id}/page`                  | Chapter page data: chapter (with `prelude`, `startDay`, `endDay` and `dayZero`), book, series, previous/next chapter, `elements` (as for a book), and outline/text summaries |
 | PUT    | `/api/chapters/{id}/timing`                | When the chapter happens: `{ "prelude": false, "startDay": 3, "endDay": 4 }` (replaces all three). See [Dates](#dates) |
-| PUT    | `/api/chapters/{id}/characters/{characterId}` | Link or update a character: `{ "role": "POV", "notes": "…" }` (roles `POV`, `MAJOR`, `MINOR`, `MENTIONED`) |
-| PUT    | `/api/chapters/{id}/events/{eventId}`      | Link or update an event: `{ "role": "FLASHBACK", "important": true, "notes": "…" }` (roles `OCCURS`, `FLASHBACK`, `REFERENCED`, `FORESHADOWED`). Also links the event to the chapter's book and series |
-| PUT    | `/api/chapters/{id}/locations/{locationId}` | Link or update a location: `{ "role": "MAIN_SETTING", "important": true }` (roles `MAIN_SETTING`, `SETTING`, `MENTIONED`) |
-| DELETE | `/api/chapters/{id}/{characters\|events\|locations}/{targetId}` | Unlink from the chapter |
+| PUT    | `/api/chapters/{id}/elements/{elementId}`  | Add a character, event, location or object to the chapter, or change how it features there: `{ "role": "FLASHBACK", "important": true, "notes": "…" }`. Roles: characters `POV`, `MAJOR`, `MINOR`, `MENTIONED`; events `OCCURS`, `FLASHBACK`, `REFERENCED`, `FORESHADOWED`; locations `MAIN_SETTING`, `SETTING`, `MENTIONED`; objects `APPEARS`, `USED`, `MENTIONED`. Without a role, the kind's default is used (`MINOR`, `OCCURS`, `SETTING` or `APPEARS`). Characters have no key flag. Also adds the element to the chapter's book and series |
+| DELETE | `/api/chapters/{id}/elements/{elementId}`  | Take an element out of the chapter |
 | GET    | `/api/chapters/{id}/documents/{outline\|text}` | Working draft of the outline (JSON `[{id, text, depth}]`) or text (HTML) |
 | PUT    | `/api/chapters/{id}/documents/{outline\|text}` | Save the working draft: `{ "content": "…" }`. Never creates a version |
 | GET    | `/api/chapters/{id}/documents/{outline\|text}/versions` | Saved versions, newest first (without content) |
 | POST   | `/api/chapters/{id}/documents/{outline\|text}/versions` | Save the content as the draft and as a new version: `{ "content": "…", "label": "First draft" }` |
 | GET    | `/api/chapters/{id}/documents/{outline\|text}/versions/{versionId}` | One version, with its content |
 | POST   | `/api/chapters/{id}/documents/{outline\|text}/versions/{versionId}/restore` | Replace the draft with that version |
+| GET    | `/api/elements`                            | List characters, events, locations and objects together, by name: `{ id, kind, name, type, seriesIds }` (filters: `kind`, repeated or comma-separated, `seriesId`, `bookId`, `chapterId`, `search`; paged with `page`, `size`) |
 | GET    | `/api/characters`                          | List all (optional `?search=`) |
 | GET    | `/api/characters/{id}`                     | Get by ID                      |
 | GET    | `/api/characters/{id}/references`          | List mention sources referencing this character |
@@ -156,8 +153,6 @@ The UI will be available at `http://localhost:5173`.
 | POST   | `/api/objects`                             | Create an object: `{ "seriesId", "name", "category", "description", "characters": [{ "characterId", "role", "notes" }], "bookIds": [], "chapterIds": [] }` |
 | PUT    | `/api/objects/{id}`                        | Replace an object; books and chapters already linked keep their role, key flag and notes |
 | DELETE | `/api/objects/{id}`                        | Delete an object and its links |
-| PUT/DELETE | `/api/chapters/{id}/objects/{objectId}` | Add or update (`{ "role", "important", "notes" }`), or remove, an object in a chapter. Adding also adds it to the chapter's book |
-| PUT/DELETE | `/api/books/{id}/objects/{objectId}`    | Add or update, or remove, an object in a book. Removing is refused while one of the book's chapters has it |
 
 ---
 
@@ -187,8 +182,8 @@ Navigation behavior:
 1. Open `/` and pick a series.
 2. If the series has one book, the app routes directly to `/book/{id}`.
 3. If the series has multiple books, choose a book from `/series/{seriesId}`.
-4. The book opens at `/book/{id}`: **Overview** (description, purpose, main characters, key events and locations, progress), **Details** (characters, events and locations with their role in the book), **Outline** (versioned, like a chapter's) and **Chapters** (every chapter with its description, which you can edit in place; add, reorder and delete chapters here).
-5. Open a chapter to work on it at `/chapter/{id}`: **Overview** (description, purpose, POV, key events and locations), **Details** (characters, events and locations with their role in the chapter), **Outline** (nested beats) and **Write** (the text). The outline and text save as you go; use **Save as new version** to keep a copy you can compare with or restore later.
+4. The book opens at `/book/{id}`: **Overview** (description, purpose, main characters, key events, locations and objects, progress), **Details** (the book's characters, events, locations and objects, each with its role in the book), **Outline** (versioned, like a chapter's) and **Chapters** (every chapter with its description, which you can edit in place; add, reorder and delete chapters here).
+5. Open a chapter to work on it at `/chapter/{id}`: **Overview** (description, purpose, POV, key events, locations and objects), **Details** (the chapter's characters, events, locations and objects, each with its role in the chapter), **Outline** (nested beats) and **Write** (the text). The outline and text save as you go; use **Save as new version** to keep a copy you can compare with or restore later.
 6. Assign/remove characters at series scope, and link them to books and chapters on their Details pages.
 7. Edit characters and their relationships on the characters page.
 
@@ -307,7 +302,9 @@ What elements share:
 
 Relationships within a kind keep their own tables: `character_relationships`, `location_containment` and `event_relationships`. Their keys point at the details tables, so they can only join two elements of that kind.
 
-Each kind is defined once, in `ElementKind`: its label, its types, how many series it can be in, its roles in books and chapters (and the default), whether book and chapter links have a key flag, and where its names must be unique.
+Each kind is defined once, in `ElementKind`: its label, its types, how many series it can be in, whether it must stay in at least one book, its roles in books and chapters (and the default), whether book and chapter links have a key flag, and where its names must be unique. The shared endpoints, `GET /api/elements` and `/elements/{elementId}` on chapters and books, read these rules, so they take any kind.
+
+The frontend describes the same kinds for the screens in `frontend/src/lib/kinds.ts`: each kind's labels, icon, page, type and role labels, and what its overview card shows. The Details sections, their pickers and the overview cards of chapter and book pages are built from that list.
 
 ### Adding a kind
 
@@ -315,8 +312,9 @@ Each kind is defined once, in `ElementKind`: its label, its types, how many seri
 2. Write a migration that creates its details table, like `story_objects` in `V1__story_elements.sql`: an `element_id` primary key, a `kind` column fixed by a `DEFAULT` and a `CHECK`, and a foreign key on `(element_id, kind)` to `story_elements (id, kind)` with `ON DELETE CASCADE`. No existing table changes.
 3. Add a store like `StoryObjectRepository`, which reads the element and details rows with one join and writes both, and a service for the kind's own rules. Places in the story, links and deleting come from the shared code.
 4. To link it to other kinds, add the pairs to `ElementLinkType`.
+5. Add it to the `ElementKind` type in `frontend/src/lib/api.ts` and to `KINDS` in `frontend/src/lib/kinds.ts`. The chapter and book pages then show it with no other changes.
 
-The frontend screens are still written for each kind.
+The kind's own list page and form are still written for it.
 
 ### Changing the schema
 

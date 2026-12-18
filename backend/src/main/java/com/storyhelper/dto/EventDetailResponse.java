@@ -31,7 +31,6 @@ public class EventDetailResponse {
     private List<RelationshipDetail> relationships;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
-    private Boolean isDeleted;
 
     @Data
     @Builder

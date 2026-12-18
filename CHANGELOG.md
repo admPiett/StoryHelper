@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-17 - Story Elements, phase 2 (Feature 010)
+
+### Added
+- `GET /api/elements`: characters, events, locations and objects in one list, sorted by name, each with its kind, type and series. Filters: `kind` (repeat it, or separate kinds with commas), `seriesId`, `bookId`, `chapterId` and `search`; paged with `page` and `size`. The pickers on chapter and book Details pages use it.
+- A frontend kind registry, `frontend/src/lib/kinds.ts`. The Details sections, their pickers and the overview cards of chapter and book pages are built from it, so a new kind needs no changes to those pages.
+
+### Changed
+- **One pair of link endpoints for every kind**: `PUT` and `DELETE` on `/api/chapters/{id}/elements/{elementId}` and `/api/books/{id}/elements/{elementId}`. They replace the per-kind endpoints (`/characters/{id}`, `/events/{id}`, `/locations/{id}` and `/objects/{id}` under a chapter or book), which are gone. The body is unchanged: `{ role, important, notes }`. An unknown id answers 404 "Element not found with id: …".
+- Chapter and book page responses have one `elements` list, sorted by kind, in place of `characters`, `events`, `locations` and `objects`. Each item has its `kind` and `type`, and events have their days.
+- That a character must stay in at least one book is now part of the character kind (`BookRule.KEEPS_ONE` in `ElementKind`), so the shared endpoint keeps the rule.
+- On chapter and book pages:
+  - Event cards on the overview show the event's type too: "Happens here · Battle · Day 3".
+  - The event picker on the Details page shows each event's type instead of its days.
+  - Key objects no longer come first in the Details page's Objects section: every section is in role order, then by name. Events still come by day first; events on the same day are now in role order before name.
+- `isDeleted` is gone from the location and event responses, and so is the location pane's "Deleted" badge. Nothing has been hidden instead of deleted since phase 1.
+
+### Validation
+- Backend: `mvn test` PASS (123 tests, 0 failures), including new tests for adding and removing every kind through the shared endpoints, the elements list and its filters, and the API's messages.
+- Frontend: `tsc` PASS, `vitest` PASS (24 files, 66 tests), including new tests for the kind registry and for adding an element from its kind's section, `vite build` PASS, ESLint shows only the 5 existing problems.
+
 ## 2026-12-17 - Story Elements, phase 1 (Feature 010)
 
 ### Changed

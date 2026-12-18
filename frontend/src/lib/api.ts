@@ -124,7 +124,6 @@ export interface LocationDetail extends LocationSummary {
   parentLocations: LocationSummary[]
   associatedSeries: LocationAssociationItem[]
   associatedBooks: LocationAssociationItem[]
-  isDeleted: boolean
   createdAt: string
   updatedAt: string
 }
@@ -209,7 +208,6 @@ export interface StoryEventDetail extends StoryEventSummary {
   characters: StoryEventLink[]
   locations: StoryEventLink[]
   relationships: StoryEventRelationship[]
-  isDeleted: boolean
   createdAt: string
   updatedAt: string
 }
@@ -283,53 +281,54 @@ export interface ChapterRequest {
   orderNumber: number
 }
 
-// --- Chapter pages ---
+// --- Story elements ---
+// Characters, events, locations and objects are kinds of story element; lib/kinds.ts describes each kind.
 
-export type ChapterCharacterRole = 'POV' | 'MAJOR' | 'MINOR' | 'MENTIONED'
-export type ChapterEventRole = 'OCCURS' | 'FLASHBACK' | 'REFERENCED' | 'FORESHADOWED'
-export type ChapterLocationRole = 'MAIN_SETTING' | 'SETTING' | 'MENTIONED'
+export type ElementKind = 'CHARACTER' | 'EVENT' | 'LOCATION' | 'OBJECT'
+
+/** An element as pickers list it. type is the kind's own classification (an object's category); characters have none. */
+export interface ElementSummary {
+  id: number
+  kind: ElementKind
+  name: string
+  type?: string | null
+  seriesIds: number[]
+}
+
+/** Every filter is optional and they combine; search matches part of the name. */
+export interface ElementListParams {
+  kind?: ElementKind
+  seriesId?: number
+  bookId?: number
+  chapterId?: number
+  search?: string
+  page?: number
+  size?: number
+}
+
+/**
+ * An element in a chapter or book, with its role there (one of its kind's), key flag and notes.
+ * Only events have days.
+ */
+export interface ElementLink {
+  id: number
+  kind: ElementKind
+  name: string
+  type?: string | null
+  role: string
+  important: boolean
+  notes?: string | null
+  startDay?: number | null
+  endDay?: number | null
+  timelineSeriesId?: number | null
+}
+
+// --- Chapter pages ---
 
 export interface ChapterRef {
   id: number
   title: string
   orderNumber: number
-}
-
-export interface ChapterCharacterLink {
-  id: number
-  name: string
-  role: ChapterCharacterRole
-  notes?: string | null
-}
-
-export interface ChapterEventLink {
-  id: number
-  name: string
-  type: StoryEventType
-  startDay?: number | null
-  endDay?: number | null
-  timelineSeriesId?: number | null
-  role: ChapterEventRole
-  important: boolean
-  notes?: string | null
-}
-
-export interface ChapterLocationLink {
-  id: number
-  name: string
-  type: LocationType
-  role: ChapterLocationRole
-  important: boolean
-  notes?: string | null
-}
-
-export interface ChapterObjectLink {
-  id: number
-  name: string
-  category: StoryObjectCategory
-  role: ChapterObjectRole
-  important: boolean
-  notes?: string | null
 }
 
 /** updatedAt is null until something has been written. */
@@ -354,10 +353,8 @@ export interface ChapterPage {
   chapterCount: number
   previousChapter?: ChapterRef | null
   nextChapter?: ChapterRef | null
-  characters: ChapterCharacterLink[]
-  events: ChapterEventLink[]
-  locations: ChapterLocationLink[]
-  objects: ChapterObjectLink[]
+  /** Every element in the chapter, grouped by kind. */
+  elements: ElementLink[]
   outline: ChapterDocumentSummary
   text: ChapterDocumentSummary
 }
@@ -367,8 +364,6 @@ export interface ChapterLinkRequest {
   important?: boolean
   notes?: string
 }
-
-export type LinkKind = 'characters' | 'events' | 'locations' | 'objects'
 
 /** Who a document belongs to, as it appears in the API path. */
 export type DocumentOwner = 'chapters' | 'books'
@@ -433,10 +428,8 @@ export interface BookPage {
   nextBook?: BookRef | null
   chapters: BookChapterSummary[]
   totalWords: number
-  characters: ChapterCharacterLink[]
-  events: ChapterEventLink[]
-  locations: ChapterLocationLink[]
-  objects: ChapterObjectLink[]
+  /** Every element in the book, grouped by kind. */
+  elements: ElementLink[]
   outline: ChapterDocumentSummary
 }
 
@@ -524,11 +517,11 @@ export const chapterPageApi = {
   getPage: (chapterId: number) => api.get<ChapterPage>(`/chapters/${chapterId}/page`),
   saveTiming: (chapterId: number, data: { prelude: boolean; startDay?: number | null; endDay?: number | null }) =>
     api.put<ChapterPage>(`/chapters/${chapterId}/timing`, data),
-  saveLink: (chapterId: number, kind: LinkKind, targetId: number, data: ChapterLinkRequest) =>
-    api.put<ChapterPage>(`/chapters/${chapterId}/${kind}/${targetId}`, data),
-  removeLink: (chapterId: number, kind: LinkKind, targetId: number) =>
-    api.delete<ChapterPage>(`/chapters/${chapterId}/${kind}/${targetId}`),
-
+  /** Adds an element of any kind, or changes its role, key flag and notes in the chapter. */
+  saveElement: (chapterId: number, elementId: number, data: ChapterLinkRequest) =>
+    api.put<ChapterPage>(`/chapters/${chapterId}/elements/${elementId}`, data),
+  removeElement: (chapterId: number, elementId: number) =>
+    api.delete<ChapterPage>(`/chapters/${chapterId}/elements/${elementId}`),
 }
 
 /** The outline and text documents of a chapter, and the outline of a book. */
@@ -549,10 +542,25 @@ export const documentApi = {
 
 export const bookPageApi = {
   getPage: (bookId: number) => api.get<BookPage>(`/books/${bookId}/page`),
-  saveLink: (bookId: number, kind: LinkKind, targetId: number, data: ChapterLinkRequest) =>
-    api.put<BookPage>(`/books/${bookId}/${kind}/${targetId}`, data),
-  removeLink: (bookId: number, kind: LinkKind, targetId: number) =>
-    api.delete<BookPage>(`/books/${bookId}/${kind}/${targetId}`),
+  /** Adds an element of any kind, or changes its role, key flag and notes in the book. */
+  saveElement: (bookId: number, elementId: number, data: ChapterLinkRequest) =>
+    api.put<BookPage>(`/books/${bookId}/elements/${elementId}`, data),
+  removeElement: (bookId: number, elementId: number) =>
+    api.delete<BookPage>(`/books/${bookId}/elements/${elementId}`),
+}
+
+export const elementApi = {
+  /** One page of elements, by name: 20 unless asked, at most 100. */
+  getAll: (params?: ElementListParams) => api.get<PaginatedResponse<ElementSummary>>('/elements', { params }),
+  /** Every element that matches, fetched a page at a time. */
+  listAll: async (params?: Omit<ElementListParams, 'page' | 'size'>): Promise<ElementSummary[]> => {
+    const all: ElementSummary[] = []
+    for (let page = 0; ; page++) {
+      const { data } = await api.get<PaginatedResponse<ElementSummary>>('/elements', { params: { ...params, page, size: 100 } })
+      all.push(...data.content)
+      if (!data.hasNext || data.content.length === 0) return all
+    }
+  },
 }
 
 // --- Calendars ---

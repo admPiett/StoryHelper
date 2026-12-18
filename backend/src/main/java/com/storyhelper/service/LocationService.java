@@ -349,8 +349,6 @@ public class LocationService {
                         .associatedBooks(tuple.getT4())
                         .createdAt(location.getCreatedAt())
                         .updatedAt(location.getUpdatedAt())
-                        // Locations are deleted outright now; the field stays until the frontend stops reading it.
-                        .isDeleted(false)
                         .build());
     }
 

@@ -34,11 +34,11 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * The book pages: the book in its series, its chapters at a glance, and how characters, events,
- * locations and objects feature in it.
+ * The book pages: the book in its series, its chapters at a glance, and how the elements in it
+ * (characters, events, locations, objects and any later kind) feature there.
  *
- * <p>Book links follow {@link ElementPlacementService}'s rules, and a character stays linked to at
- * least one book.
+ * <p>Book links follow {@link ElementPlacementService}'s rules, and an element whose kind keeps a book
+ * (a character) can't leave its last one.
  */
 @Service
 @RequiredArgsConstructor
@@ -61,10 +61,7 @@ public class BookPageService {
                         storyDayService.dayZeroChapterId(book.getSeriesId()).defaultIfEmpty(-1L)
                                 .flatMap(dayZero -> chapterRepository.findByBookIdOrderByOrderNumber(bookId).collectList()
                                         .flatMap(chapters -> chapterSummaries(chapters, dayZero))),
-                        linkService.characters(StoryLink.BOOK, bookId),
-                        linkService.events(StoryLink.BOOK, bookId),
-                        linkService.locations(StoryLink.BOOK, bookId),
-                        linkService.objects(StoryLink.BOOK, bookId),
+                        linkService.elements(StoryLink.BOOK, bookId),
                         documentService.summary(DocumentOwner.BOOK, bookId, DocumentKind.OUTLINE))
                 .map(t -> {
                     Map<Integer, Book> byOrder = t.getT2().stream()
@@ -79,7 +76,7 @@ public class BookPageService {
                             ref(byOrder.get(book.getOrderNumber() + 1)),
                             chapters,
                             chapters.stream().mapToInt(ChapterSummary::textWords).sum(),
-                            t.getT4(), t.getT5(), t.getT6(), t.getT7(), t.getT8());
+                            t.getT4(), t.getT5());
                 }));
     }
 
@@ -120,67 +117,25 @@ public class BookPageService {
         }).toList());
     }
 
-    // --- Links ---
-    // Each is for one kind: another kind's id is 404, as if there were no such element. Removing is
-    // refused (409) while one of the book's chapters still has the element.
+    // --- Elements ---
 
-    /** The character must be in the book's series. */
+    /**
+     * Puts an element of any kind in the book, or changes its role, key flag and notes there. It joins
+     * the book's series too; a kind with one series must already be in the book's, and a location's
+     * name must be free in the book and the series.
+     */
     @Transactional
-    public Mono<BookPageResponse> saveCharacter(Long bookId, Long characterId, ChapterLinkRequest request) {
-        return save(ElementKind.CHARACTER, bookId, characterId, request);
+    public Mono<BookPageResponse> saveElement(Long bookId, Long elementId, ChapterLinkRequest request) {
+        return linkService.saveInBook(bookId, elementId, request).then(Mono.defer(() -> getPage(bookId)));
     }
 
-    /** The event joins the book's series too. */
+    /**
+     * Takes an element out of the book. Refused (409) while one of the book's chapters still has it,
+     * and for a character's last book.
+     */
     @Transactional
-    public Mono<BookPageResponse> saveEvent(Long bookId, Long eventId, ChapterLinkRequest request) {
-        return save(ElementKind.EVENT, bookId, eventId, request);
-    }
-
-    /** The location's name must be free in the book, and in the book's series if it joins it. */
-    @Transactional
-    public Mono<BookPageResponse> saveLocation(Long bookId, Long locationId, ChapterLinkRequest request) {
-        return save(ElementKind.LOCATION, bookId, locationId, request);
-    }
-
-    /** The object must be in the book's series. */
-    @Transactional
-    public Mono<BookPageResponse> saveObject(Long bookId, Long objectId, ChapterLinkRequest request) {
-        return save(ElementKind.OBJECT, bookId, objectId, request);
-    }
-
-    /** A character must stay linked to at least one book. */
-    @Transactional
-    public Mono<BookPageResponse> removeCharacter(Long bookId, Long characterId) {
-        return linkService.removeFromBook(ElementKind.CHARACTER, bookId, characterId,
-                        character -> linkRepository.findParentIds(StoryLink.BOOK, character.id()).count()
-                                .flatMap(books -> books <= 1
-                                        ? Mono.<Void>error(new ResponseStatusException(HttpStatus.CONFLICT,
-                                                character.name() + " must stay linked to at least one book"))
-                                        : Mono.<Void>empty()))
-                .then(Mono.defer(() -> getPage(bookId)));
-    }
-
-    @Transactional
-    public Mono<BookPageResponse> removeEvent(Long bookId, Long eventId) {
-        return remove(ElementKind.EVENT, bookId, eventId);
-    }
-
-    @Transactional
-    public Mono<BookPageResponse> removeLocation(Long bookId, Long locationId) {
-        return remove(ElementKind.LOCATION, bookId, locationId);
-    }
-
-    @Transactional
-    public Mono<BookPageResponse> removeObject(Long bookId, Long objectId) {
-        return remove(ElementKind.OBJECT, bookId, objectId);
-    }
-
-    private Mono<BookPageResponse> save(ElementKind kind, Long bookId, Long elementId, ChapterLinkRequest request) {
-        return linkService.saveInBook(kind, bookId, elementId, request).then(Mono.defer(() -> getPage(bookId)));
-    }
-
-    private Mono<BookPageResponse> remove(ElementKind kind, Long bookId, Long elementId) {
-        return linkService.removeFromBook(kind, bookId, elementId).then(Mono.defer(() -> getPage(bookId)));
+    public Mono<BookPageResponse> removeElement(Long bookId, Long elementId) {
+        return linkService.removeFromBook(bookId, elementId).then(Mono.defer(() -> getPage(bookId)));
     }
 
     // --- Helpers ---

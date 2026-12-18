@@ -6,7 +6,7 @@ import { Separator } from '@/components/ui/separator'
 import { ObjectIcon } from '@/components/objects/ObjectIcon'
 import type { StoryObjectDetail } from '@/lib/api'
 import { buildCharacterDetailPath } from '@/lib/characterRoutes'
-import { OBJECT_ROLES, roleLabel } from '@/lib/chapterRoles'
+import { KINDS, roleLabel } from '@/lib/kinds'
 import { OBJECT_CHARACTER_ROLES, categoryLabel } from '@/lib/objects'
 
 interface ObjectDetailViewProps {
@@ -78,7 +78,7 @@ export function ObjectDetailView({ object, onEdit }: ObjectDetailViewProps) {
           key: book.id,
           title: `${book.orderNumber}. ${book.title}`,
           to: `/book/${book.id}`,
-          meta: roleLabel(OBJECT_ROLES, book.role) + key(book.important),
+          meta: roleLabel(KINDS.OBJECT.roles, book.role) + key(book.important),
           notes: book.notes,
         }))}
       />
@@ -89,7 +89,7 @@ export function ObjectDetailView({ object, onEdit }: ObjectDetailViewProps) {
           key: chapter.id,
           title: `${chapter.orderNumber}. ${chapter.title}`,
           to: `/chapter/${chapter.id}`,
-          meta: [chapter.bookTitle, roleLabel(OBJECT_ROLES, chapter.role) + key(chapter.important)].filter(Boolean).join(' · '),
+          meta: [chapter.bookTitle, roleLabel(KINDS.OBJECT.roles, chapter.role) + key(chapter.important)].filter(Boolean).join(' · '),
           notes: chapter.notes,
         }))}
       />

@@ -15,8 +15,8 @@ import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
 /**
- * The book pages: overview, details and chapters ({@code /page}) and links to characters, events,
- * locations and objects. The outline is served by {@link DocumentController}.
+ * The book pages: overview, details and chapters ({@code /page}) and the elements in the book, of every
+ * kind. The outline is served by {@link DocumentController}.
  */
 @RestController
 @RequestMapping("/api/books/{bookId}")
@@ -33,49 +33,18 @@ public class BookPageController {
         return pageService.getPage(bookId);
     }
 
-    // --- Links (PUT adds or updates; each returns the whole page) ---
+    // --- Elements (PUT adds or updates; each returns the whole page) ---
 
-    @PutMapping("/characters/{characterId}")
-    public Mono<BookPageResponse> saveCharacter(@PathVariable Long bookId, @PathVariable Long characterId,
-                                                @RequestBody(required = false) ChapterLinkRequest request) {
-        return pageService.saveCharacter(bookId, characterId, request == null ? NO_DETAILS : request);
+    /** Puts an element of any kind in the book, or changes how it features there (same body as for chapters). */
+    @PutMapping("/elements/{elementId}")
+    public Mono<BookPageResponse> saveElement(@PathVariable Long bookId, @PathVariable Long elementId,
+                                              @RequestBody(required = false) ChapterLinkRequest request) {
+        return pageService.saveElement(bookId, elementId, request == null ? NO_DETAILS : request);
     }
 
-    @DeleteMapping("/characters/{characterId}")
-    public Mono<BookPageResponse> removeCharacter(@PathVariable Long bookId, @PathVariable Long characterId) {
-        return pageService.removeCharacter(bookId, characterId);
-    }
-
-    @PutMapping("/events/{eventId}")
-    public Mono<BookPageResponse> saveEvent(@PathVariable Long bookId, @PathVariable Long eventId,
-                                            @RequestBody(required = false) ChapterLinkRequest request) {
-        return pageService.saveEvent(bookId, eventId, request == null ? NO_DETAILS : request);
-    }
-
-    @DeleteMapping("/events/{eventId}")
-    public Mono<BookPageResponse> removeEvent(@PathVariable Long bookId, @PathVariable Long eventId) {
-        return pageService.removeEvent(bookId, eventId);
-    }
-
-    @PutMapping("/locations/{locationId}")
-    public Mono<BookPageResponse> saveLocation(@PathVariable Long bookId, @PathVariable Long locationId,
-                                               @RequestBody(required = false) ChapterLinkRequest request) {
-        return pageService.saveLocation(bookId, locationId, request == null ? NO_DETAILS : request);
-    }
-
-    @DeleteMapping("/locations/{locationId}")
-    public Mono<BookPageResponse> removeLocation(@PathVariable Long bookId, @PathVariable Long locationId) {
-        return pageService.removeLocation(bookId, locationId);
-    }
-
-    @PutMapping("/objects/{objectId}")
-    public Mono<BookPageResponse> saveObject(@PathVariable Long bookId, @PathVariable Long objectId,
-                                             @RequestBody(required = false) ChapterLinkRequest request) {
-        return pageService.saveObject(bookId, objectId, request == null ? NO_DETAILS : request);
-    }
-
-    @DeleteMapping("/objects/{objectId}")
-    public Mono<BookPageResponse> removeObject(@PathVariable Long bookId, @PathVariable Long objectId) {
-        return pageService.removeObject(bookId, objectId);
+    /** Refused (409) while one of the book's chapters still has the element, and for a character's last book. */
+    @DeleteMapping("/elements/{elementId}")
+    public Mono<BookPageResponse> removeElement(@PathVariable Long bookId, @PathVariable Long elementId) {
+        return pageService.removeElement(bookId, elementId);
     }
 }

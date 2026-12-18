@@ -1,5 +1,6 @@
 package com.storyhelper.repository;
 
+import com.storyhelper.dto.StoryLinkDtos.ElementLink;
 import com.storyhelper.model.ElementKind;
 import io.r2dbc.spi.Readable;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +41,31 @@ public class StoryLinkRepository {
                 .bind("parentId", parentId)
                 .bind("kind", kind.name())
                 .map(StoryLinkRepository::readRow)
+                .all();
+    }
+
+    /**
+     * Every element in a book or chapter, of any kind, with how it features there. Events bring their
+     * days; the other kinds have none.
+     */
+    public Flux<ElementLink> findElements(StoryLink link, Long parentId) {
+        return db.sql("SELECT e.id, e.kind, e.name, e.type, l.role, l.important, l.notes,"
+                        + " v.start_day, v.end_day, v.timeline_series_id"
+                        + " FROM " + link.table() + " l JOIN story_elements e ON e.id = l.element_id"
+                        + " LEFT JOIN events v ON v.element_id = e.id"
+                        + " WHERE l." + link.parentColumn() + " = :parentId ORDER BY e.id")
+                .bind("parentId", parentId)
+                .map(row -> new ElementLink(
+                        row.get("id", Long.class),
+                        ElementKind.valueOf(row.get("kind", String.class)),
+                        row.get("name", String.class),
+                        row.get("type", String.class),
+                        row.get("role", String.class),
+                        Boolean.TRUE.equals(row.get("important", Boolean.class)),
+                        row.get("notes", String.class),
+                        row.get("start_day", Integer.class),
+                        row.get("end_day", Integer.class),
+                        row.get("timeline_series_id", Long.class)))
                 .all();
     }
 

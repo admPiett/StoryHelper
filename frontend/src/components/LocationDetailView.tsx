@@ -41,7 +41,6 @@ export function LocationDetailView({
           <h2 className="text-2xl font-semibold tracking-tight">{location.name}</h2>
           <div className="mt-2 flex flex-wrap gap-2">
             <Badge variant="secondary">{location.type}</Badge>
-            {location.isDeleted && <Badge variant="destructive">Deleted</Badge>}
           </div>
         </div>
         <Button variant="ghost" onClick={onBackToList}>

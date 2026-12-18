@@ -11,20 +11,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import type { LocationDetail, LocationRequest, LocationType } from '@/lib/api'
-
-const LOCATION_TYPES: LocationType[] = [
-  'Inn',
-  'House',
-  'Building',
-  'Farm',
-  'Town',
-  'City',
-  'Region',
-  'Country',
-  'Island',
-  'Mountain',
-  'Landmass',
-]
+import { LOCATION_TYPES } from '@/lib/locations'
 
 interface LocationFormProps {
   location?: LocationDetail

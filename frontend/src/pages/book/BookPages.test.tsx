@@ -17,13 +17,11 @@ vi.mock('@/components/CharacterMentionInput', () => ({
 }))
 
 const apiMock = vi.hoisted(() => ({
-  bookPageApi: { getPage: vi.fn(), saveLink: vi.fn(), removeLink: vi.fn() },
+  bookPageApi: { getPage: vi.fn(), saveElement: vi.fn(), removeElement: vi.fn() },
   bookApi: { update: vi.fn(), delete: vi.fn() },
   chapterApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn() },
-  characterApi: { getAll: vi.fn(), create: vi.fn() },
-  eventApi: { getAll: vi.fn() },
-  locationApi: { getAll: vi.fn() },
-  objectApi: { getAll: vi.fn() },
+  characterApi: { create: vi.fn() },
+  elementApi: { listAll: vi.fn() },
 }))
 
 vi.mock('@/lib/api', () => ({ ...apiMock, extractApiError: (_: unknown, fallback: string) => fallback }))
@@ -74,13 +72,12 @@ const page: BookPage = {
     },
   ],
   totalWords: 1200,
-  characters: [
-    { id: 10, name: 'Frodo Baggins', role: 'POV', notes: null },
-    { id: 11, name: 'Fatty Bolger', role: 'MINOR', notes: null },
+  elements: [
+    { id: 10, kind: 'CHARACTER', name: 'Frodo Baggins', role: 'POV', important: false },
+    { id: 11, kind: 'CHARACTER', name: 'Fatty Bolger', role: 'MINOR', important: false },
+    { id: 30, kind: 'LOCATION', name: 'Rivendell', type: 'Town', role: 'SETTING', important: true },
+    { id: 40, kind: 'OBJECT', name: 'Shadowfax', type: 'ANIMAL', role: 'APPEARS', important: true },
   ],
-  events: [],
-  locations: [{ id: 30, name: 'Rivendell', type: 'Town', role: 'SETTING', important: true, notes: null }],
-  objects: [{ id: 40, name: 'Shadowfax', category: 'ANIMAL', role: 'APPEARS', important: true, notes: null }],
   outline: { wordCount: 0, updatedAt: null, versionCount: 0 },
 }
 
@@ -113,7 +110,9 @@ describe('book pages', () => {
 
     const main = screen.getByRole('heading', { name: /Main characters/ }).closest('div')!
     expect(within(main).getByText('Frodo Baggins')).toBeInTheDocument()
+    expect(within(main).getByText('Point of view')).toBeInTheDocument()
     expect(within(main).queryByText('Fatty Bolger')).not.toBeInTheDocument()
+    expect(screen.getByText('No key events yet.')).toBeInTheDocument()
     expect(screen.getByText('Rivendell')).toBeInTheDocument()
     expect(screen.getByText('Shadowfax')).toBeInTheDocument()
     expect(screen.getByText('Appears · Animal')).toBeInTheDocument()
@@ -161,18 +160,15 @@ describe('book pages', () => {
 
   it('the details page links characters to the book with their role', async () => {
     const user = userEvent.setup()
-    apiMock.characterApi.getAll.mockResolvedValue({ data: [] })
-    apiMock.eventApi.getAll.mockResolvedValue({ data: { content: [] } })
-    apiMock.locationApi.getAll.mockResolvedValue({ data: { content: [] } })
-    apiMock.objectApi.getAll.mockResolvedValue({ data: { content: [] } })
-    apiMock.bookPageApi.saveLink.mockResolvedValue({ data: page })
+    apiMock.elementApi.listAll.mockResolvedValue([])
+    apiMock.bookPageApi.saveElement.mockResolvedValue({ data: page })
     renderAt('/book/2/details')
 
     const characters = await screen.findByRole('region', { name: /Characters/ })
     const notes = within(characters).getByLabelText('Notes on Fatty Bolger in this book')
     await user.type(notes, 'Stays behind at Crickhollow')
     await user.tab()
-    expect(apiMock.bookPageApi.saveLink).toHaveBeenLastCalledWith(2, 'characters', 11, {
+    expect(apiMock.bookPageApi.saveElement).toHaveBeenLastCalledWith(2, 11, {
       role: 'MINOR',
       important: undefined,
       notes: 'Stays behind at Crickhollow',

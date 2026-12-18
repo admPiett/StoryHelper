@@ -1,0 +1,121 @@
+package com.storyhelper;
+
+import com.storyhelper.dto.EventRequest;
+import com.storyhelper.dto.LocationRequest;
+import com.storyhelper.model.Series;
+import com.storyhelper.repository.SeriesRepository;
+import com.storyhelper.service.BookService;
+import com.storyhelper.service.ChapterService;
+import com.storyhelper.service.EventService;
+import com.storyhelper.service.LocationService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/** The element endpoints over HTTP: the shared list, and chapter and book links for every kind. */
+@SpringBootTest
+@AutoConfigureWebTestClient
+class ElementApiTests {
+
+    @Autowired private WebTestClient webTestClient;
+    @Autowired private SeriesRepository seriesRepository;
+    @Autowired private BookService bookService;
+    @Autowired private ChapterService chapterService;
+    @Autowired private EventService eventService;
+    @Autowired private LocationService locationService;
+
+    @Test
+    void chaptersAndBooksTakeElementsOfAnyKind() {
+        Long seriesId = series();
+        Long bookId = bookService.createBook(seriesId, "Book one", null, 1).block().getId();
+        Long chapterId = chapterService.createChapter(bookId, "Chapter one", null, 1).block().getId();
+        Long battle = eventService.createEvent(EventRequest.builder().name("Battle " + UUID.randomUUID()).type("Battle")
+                .startDay(3).endDay(4).chapterIds(List.of(chapterId)).build()).block().getId();
+        Long inn = locationService.createLocation(LocationRequest.builder().name("Inn " + UUID.randomUUID()).type("Inn").build())
+                .block().getId();
+
+        // One list for every kind; only events have days.
+        webTestClient.put().uri("/api/chapters/{id}/elements/{elementId}", chapterId, inn)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("role", "MAIN_SETTING", "important", true, "notes", "Where they meet"))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.characters").doesNotExist()
+                .jsonPath("$.elements.length()").isEqualTo(2)
+                .jsonPath("$.elements[0].id").isEqualTo(inn.intValue())
+                .jsonPath("$.elements[0].kind").isEqualTo("LOCATION")
+                .jsonPath("$.elements[0].type").isEqualTo("Inn")
+                .jsonPath("$.elements[0].role").isEqualTo("MAIN_SETTING")
+                .jsonPath("$.elements[0].important").isEqualTo(true)
+                .jsonPath("$.elements[0].notes").isEqualTo("Where they meet")
+                .jsonPath("$.elements[0].startDay").doesNotExist()
+                .jsonPath("$.elements[1].id").isEqualTo(battle.intValue())
+                .jsonPath("$.elements[1].kind").isEqualTo("EVENT")
+                .jsonPath("$.elements[1].role").isEqualTo("OCCURS")
+                .jsonPath("$.elements[1].startDay").isEqualTo(3)
+                .jsonPath("$.elements[1].endDay").isEqualTo(4)
+                .jsonPath("$.elements[1].timelineSeriesId").isEqualTo(seriesId.intValue());
+
+        // The chapter brought the location into its book and series.
+        webTestClient.get().uri(uri -> uri.path("/api/elements").queryParam("bookId", bookId).queryParam("kind", "location").build())
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.totalElements").isEqualTo(1)
+                .jsonPath("$.content[0].id").isEqualTo(inn.intValue())
+                .jsonPath("$.content[0].kind").isEqualTo("LOCATION")
+                .jsonPath("$.content[0].seriesIds[0]").isEqualTo(seriesId.intValue());
+
+        webTestClient.delete().uri("/api/books/{id}/elements/{elementId}", bookId, inn)
+                .exchange()
+                .expectStatus().isEqualTo(HttpStatus.CONFLICT)
+                .expectBody().jsonPath("$.message")
+                .isEqualTo("This location is still in chapter \"Chapter one\". Remove it from that chapter first.");
+
+        webTestClient.delete().uri("/api/chapters/{id}/elements/{elementId}", chapterId, inn)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.elements.length()").isEqualTo(1).jsonPath("$.elements[0].kind").isEqualTo("EVENT");
+
+        webTestClient.delete().uri("/api/books/{id}/elements/{elementId}", bookId, inn)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.elements.length()").isEqualTo(1).jsonPath("$.elements[0].kind").isEqualTo("EVENT");
+    }
+
+    @Test
+    void unknownElementsAndKindsAreRefusedWithAMessage() {
+        Long seriesId = series();
+        Long bookId = bookService.createBook(seriesId, "Book one", null, 1).block().getId();
+
+        webTestClient.put().uri("/api/books/{id}/elements/{elementId}", bookId, Long.MAX_VALUE)
+                .exchange()
+                .expectStatus().isNotFound()
+                .expectBody().jsonPath("$.message").isEqualTo("Element not found with id: " + Long.MAX_VALUE);
+
+        webTestClient.get().uri("/api/elements?kind=dragon")
+                .exchange()
+                .expectStatus().isBadRequest()
+                .expectBody().jsonPath("$.message").isEqualTo("Kind must be one of: CHARACTER, LOCATION, EVENT, OBJECT");
+    }
+
+    private Long series() {
+        LocalDateTime now = LocalDateTime.now();
+        Series series = new Series();
+        series.setTitle("Element API " + UUID.randomUUID());
+        series.setIsDeleted(false);
+        series.setCreatedAt(now);
+        series.setUpdatedAt(now);
+        return seriesRepository.save(series).block().getId();
+    }
+}

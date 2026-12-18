@@ -2,7 +2,6 @@ package com.storyhelper.controller;
 
 import com.storyhelper.dto.ChapterLinkRequest;
 import com.storyhelper.dto.ChapterPageResponse;
-import com.storyhelper.model.ElementKind;
 import com.storyhelper.service.ChapterPageService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.CrossOrigin;
@@ -17,7 +16,7 @@ import reactor.core.publisher.Mono;
 
 
 /**
- * The chapter pages: overview and details ({@code /page}) and links to characters, events, locations and objects.
+ * The chapter pages: overview and details ({@code /page}) and the elements in the chapter, of every kind.
  * The outline and text are served by {@link DocumentController}.
  */
 @RestController
@@ -45,49 +44,20 @@ public class ChapterPageController {
     public record ChapterTimingRequest(Boolean prelude, Integer startDay, Integer endDay) {
     }
 
-    // --- Links (PUT adds or updates; each returns the whole page) ---
+    // --- Elements (PUT adds or updates; each returns the whole page) ---
 
-    @PutMapping("/characters/{characterId}")
-    public Mono<ChapterPageResponse> saveCharacter(@PathVariable Long chapterId, @PathVariable Long characterId,
-                                                   @RequestBody(required = false) ChapterLinkRequest request) {
-        return pageService.saveCharacter(chapterId, characterId, request == null ? NO_DETAILS : request);
+    /**
+     * Puts an element of any kind in the chapter, or changes how it features there:
+     * { "role": "POV", "important": false, "notes": "…" }. The roles depend on the element's kind.
+     */
+    @PutMapping("/elements/{elementId}")
+    public Mono<ChapterPageResponse> saveElement(@PathVariable Long chapterId, @PathVariable Long elementId,
+                                                 @RequestBody(required = false) ChapterLinkRequest request) {
+        return pageService.saveElement(chapterId, elementId, request == null ? NO_DETAILS : request);
     }
 
-    @DeleteMapping("/characters/{characterId}")
-    public Mono<ChapterPageResponse> removeCharacter(@PathVariable Long chapterId, @PathVariable Long characterId) {
-        return pageService.removeLink(chapterId, ElementKind.CHARACTER, characterId);
-    }
-
-    @PutMapping("/events/{eventId}")
-    public Mono<ChapterPageResponse> saveEvent(@PathVariable Long chapterId, @PathVariable Long eventId,
-                                               @RequestBody(required = false) ChapterLinkRequest request) {
-        return pageService.saveEvent(chapterId, eventId, request == null ? NO_DETAILS : request);
-    }
-
-    @DeleteMapping("/events/{eventId}")
-    public Mono<ChapterPageResponse> removeEvent(@PathVariable Long chapterId, @PathVariable Long eventId) {
-        return pageService.removeLink(chapterId, ElementKind.EVENT, eventId);
-    }
-
-    @PutMapping("/locations/{locationId}")
-    public Mono<ChapterPageResponse> saveLocation(@PathVariable Long chapterId, @PathVariable Long locationId,
-                                                  @RequestBody(required = false) ChapterLinkRequest request) {
-        return pageService.saveLocation(chapterId, locationId, request == null ? NO_DETAILS : request);
-    }
-
-    @DeleteMapping("/locations/{locationId}")
-    public Mono<ChapterPageResponse> removeLocation(@PathVariable Long chapterId, @PathVariable Long locationId) {
-        return pageService.removeLink(chapterId, ElementKind.LOCATION, locationId);
-    }
-
-    @PutMapping("/objects/{objectId}")
-    public Mono<ChapterPageResponse> saveObject(@PathVariable Long chapterId, @PathVariable Long objectId,
-                                                @RequestBody(required = false) ChapterLinkRequest request) {
-        return pageService.saveObject(chapterId, objectId, request == null ? NO_DETAILS : request);
-    }
-
-    @DeleteMapping("/objects/{objectId}")
-    public Mono<ChapterPageResponse> removeObject(@PathVariable Long chapterId, @PathVariable Long objectId) {
-        return pageService.removeLink(chapterId, ElementKind.OBJECT, objectId);
+    @DeleteMapping("/elements/{elementId}")
+    public Mono<ChapterPageResponse> removeElement(@PathVariable Long chapterId, @PathVariable Long elementId) {
+        return pageService.removeElement(chapterId, elementId);
     }
 }

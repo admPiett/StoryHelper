@@ -1,5 +1,5 @@
 import type { ObjectCharacterRole, StoryObjectCategory } from '@/lib/api'
-import type { RoleOption } from '@/lib/chapterRoles'
+import type { RoleOption } from '@/lib/kinds'
 
 /** Every object has one category; animals are objects in their own category. */
 export const OBJECT_CATEGORIES: RoleOption<StoryObjectCategory>[] = [

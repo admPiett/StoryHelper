@@ -4,11 +4,13 @@ import com.storyhelper.dto.BookPageResponse;
 import com.storyhelper.dto.ChapterLinkRequest;
 import com.storyhelper.dto.CharacterRequest;
 import com.storyhelper.dto.EventRelationshipRequest;
+import com.storyhelper.dto.ElementSummary;
 import com.storyhelper.dto.EventRequest;
 import com.storyhelper.dto.LocationDetailResponse;
 import com.storyhelper.dto.LocationRequest;
 import com.storyhelper.dto.ObjectDtos.CharacterRole;
 import com.storyhelper.dto.ObjectDtos.ObjectRequest;
+import com.storyhelper.dto.PaginatedResponse;
 import com.storyhelper.model.Character;
 import com.storyhelper.model.ElementKind;
 import com.storyhelper.model.EventRelationKind;
@@ -23,6 +25,7 @@ import com.storyhelper.service.CharacterBookService;
 import com.storyhelper.service.CharacterChapterService;
 import com.storyhelper.service.CharacterService;
 import com.storyhelper.service.ElementPlacementService;
+import com.storyhelper.service.ElementService;
 import com.storyhelper.service.ElementPlacementService.Placement;
 import com.storyhelper.service.EventRelationshipService;
 import com.storyhelper.service.EventService;
@@ -51,6 +54,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * Characters, locations, events and objects as story elements: the schema Flyway builds, the
@@ -75,6 +79,7 @@ class StoryElementsTests {
     @Autowired private ChapterPageService chapterPageService;
     @Autowired private BookPageService bookPageService;
     @Autowired private ElementPlacementService placementService;
+    @Autowired private ElementService elementService;
 
     // --- Setup ---
 
@@ -117,17 +122,74 @@ class StoryElementsTests {
     }
 
     @Test
-    void pagesAnswerAnotherKindsIdAsMissing() {
+    void pagesTakeAnElementOfAnyKindByItsId() {
         Story s = story();
+        Long frodo = character(s.seriesId, "Frodo");
         Long inn = location("Inn " + UUID.randomUUID(), List.of());
+        Long party = event("Party " + UUID.randomUUID());
+        Long sting = object(s.seriesId, "Sting " + UUID.randomUUID());
 
-        expectStatus(chapterPageService.saveCharacter(s.chapterId, inn, plain()), HttpStatus.NOT_FOUND, "Character not found with id: " + inn);
-        expectStatus(bookPageService.saveObject(s.bookId, inn, plain()), HttpStatus.NOT_FOUND, "Object not found with id: " + inn);
+        // The same call for every kind: each gets its kind's default role and is listed with its kind.
+        for (Long id : List.of(frodo, inn, party, sting)) {
+            chapterPageService.saveElement(s.chapterId, id, plain()).block();
+        }
+        assertThat(chapterPageService.getPage(s.chapterId).block().elements())
+                .extracting(e -> e.id(), e -> e.kind(), e -> e.role())
+                .containsExactly(tuple(frodo, ElementKind.CHARACTER, "MINOR"), tuple(inn, ElementKind.LOCATION, "SETTING"),
+                        tuple(party, ElementKind.EVENT, "OCCURS"), tuple(sting, ElementKind.OBJECT, "APPEARS"));
+        assertThat(placement(inn)).isEqualTo(placed(s.seriesId, Set.of(s.bookId), Set.of(s.chapterId)));
 
-        chapterPageService.saveLocation(s.chapterId, inn, plain()).block();
-        expectStatus(chapterPageService.removeLink(s.chapterId, ElementKind.EVENT, inn), HttpStatus.NOT_FOUND, "isn't linked to this chapter");
-        expectStatus(bookPageService.removeCharacter(s.bookId, inn), HttpStatus.NOT_FOUND, "isn't linked to this book");
-        assertThat(placement(inn).chapterIds()).containsExactly(s.chapterId);
+        // The role must be one of the element's kind, and the id must be an element's.
+        expectStatus(chapterPageService.saveElement(s.chapterId, inn, new ChapterLinkRequest("POV", null, null)),
+                HttpStatus.BAD_REQUEST, "Location role must be one of: MAIN_SETTING, SETTING, MENTIONED");
+        expectStatus(bookPageService.saveElement(s.bookId, Long.MAX_VALUE, plain()), HttpStatus.NOT_FOUND,
+                "Element not found with id: " + Long.MAX_VALUE);
+
+        // A character can't leave its last book; the other kinds can, once their chapters let them go.
+        expectStatus(bookPageService.removeElement(s.bookId, frodo), HttpStatus.CONFLICT,
+                "Frodo must stay linked to at least one book");
+        chapterPageService.removeElement(s.chapterId, sting).block();
+        expectStatus(chapterPageService.removeElement(s.chapterId, sting), HttpStatus.NOT_FOUND, "isn't linked to this chapter");
+        bookPageService.removeElement(s.bookId, sting).block();
+        expectStatus(bookPageService.removeElement(s.bookId, sting), HttpStatus.NOT_FOUND, "isn't linked to this book");
+        assertThat(placement(sting)).isEqualTo(placed(s.seriesId, Set.of(), Set.of()));
+    }
+
+    @Test
+    void elementsOfEveryKindAreListedByNameWithTheirSeries() {
+        Story s = story();
+        String tag = "List" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        Long sam = character(s.seriesId, tag);
+        Long inn = location(tag + " Inn", List.of(s.seriesId));
+        Long road = location(tag + " Road", List.of());
+        Long party = event(tag + " Party");
+        Long sting = object(s.seriesId, tag + " Sting");
+        chapterPageService.saveElement(s.chapterId, party, plain()).block();
+
+        assertThat(list(null, null, null, null, tag, 0, 20).getContent())
+                .extracting(e -> e.id(), e -> e.kind(), e -> e.type(), e -> e.seriesIds())
+                .containsExactly(tuple(sam, ElementKind.CHARACTER, null, List.of(s.seriesId)),
+                        tuple(inn, ElementKind.LOCATION, "Inn", List.of(s.seriesId)),
+                        tuple(party, ElementKind.EVENT, "Misc", List.of(s.seriesId)),
+                        tuple(road, ElementKind.LOCATION, "Inn", List.of()),
+                        tuple(sting, ElementKind.OBJECT, "WEAPON", List.of(s.seriesId)));
+
+        // Filters combine; kinds are read in any case.
+        assertThat(ids(list(List.of("location"), null, null, null, tag, 0, 20))).containsExactly(inn, road);
+        assertThat(ids(list(List.of("EVENT", "object"), s.seriesId, null, null, tag, 0, 20))).containsExactly(party, sting);
+        assertThat(ids(list(null, null, s.bookId, null, tag, 0, 20))).containsExactly(party);
+        assertThat(ids(list(null, null, null, s.chapterId, tag + " p", 0, 20))).containsExactly(party);
+        assertThat(ids(list(null, null, null, null, tag + " nothing", 0, 20))).isEmpty();
+
+        PaginatedResponse<ElementSummary> last = list(null, null, null, null, tag, 2, 2);
+        assertThat(ids(last)).containsExactly(sting);
+        assertThat(last.getTotalElements()).isEqualTo(5);
+        assertThat(last.getTotalPages()).isEqualTo(3);
+        assertThat(last.getHasNext()).isFalse();
+        assertThat(last.getHasPrevious()).isTrue();
+
+        expectStatus(elementService.list(List.of("dragon"), null, null, null, null, null, null), HttpStatus.BAD_REQUEST,
+                "Kind must be one of: CHARACTER, LOCATION, EVENT, OBJECT");
     }
 
     // --- Characters ---
@@ -159,7 +221,7 @@ class StoryElementsTests {
         assertThat(placement(frodo)).isEqualTo(placed(s.seriesId, Set.of(s.bookId, second), Set.of(s.chapterId)));
 
         // The book can't go while its chapter has him, from either screen.
-        expectStatus(bookPageService.removeCharacter(s.bookId, frodo), HttpStatus.CONFLICT,
+        expectStatus(bookPageService.removeElement(s.bookId, frodo), HttpStatus.CONFLICT,
                 "This character is still in chapter \"Chapter one\". Remove it from that chapter first.");
         expectStatus(characterBookService.disassociateCharacterFromBook(frodo, s.bookId), HttpStatus.CONFLICT, "still in chapter");
 
@@ -190,7 +252,7 @@ class StoryElementsTests {
         String name = "Prancing Pony " + UUID.randomUUID();
         Long inn = location(name, List.of());
 
-        chapterPageService.saveLocation(s.chapterId, inn, new ChapterLinkRequest("MAIN_SETTING", true, null)).block();
+        chapterPageService.saveElement(s.chapterId, inn, new ChapterLinkRequest("MAIN_SETTING", true, null)).block();
         assertThat(placement(inn)).isEqualTo(placed(s.seriesId, Set.of(s.bookId), Set.of(s.chapterId)));
 
         // The form doesn't list chapters, so it can't take the location out of its chapter's book...
@@ -204,7 +266,7 @@ class StoryElementsTests {
         LocationDetailResponse kept = locationService.updateLocation(inn, LocationRequest.builder().name(name).type("Inn")
                 .bookIds(List.of(s.bookId)).build()).block();
         assertThat(kept.getAssociatedSeries()).extracting(a -> a.getId()).containsExactly(s.seriesId);
-        assertThat(chapterPageService.getPage(s.chapterId).block().locations())
+        assertThat(chapterPageService.getPage(s.chapterId).block().elements(ElementKind.LOCATION))
                 .extracting(l -> l.role(), l -> l.important()).containsExactly(org.assertj.core.groups.Tuple.tuple("MAIN_SETTING", true));
     }
 
@@ -230,8 +292,8 @@ class StoryElementsTests {
         Long bree = location(town, List.of(s.seriesId));
         String sword = "Anduril " + UUID.randomUUID();
         Long anduril = object(s.seriesId, sword);
-        bookPageService.saveLocation(s.bookId, bree, new ChapterLinkRequest("MAIN_SETTING", true, "Where it starts")).block();
-        bookPageService.saveObject(s.bookId, anduril, new ChapterLinkRequest("USED", true, "Reforged")).block();
+        bookPageService.saveElement(s.bookId, bree, new ChapterLinkRequest("MAIN_SETTING", true, "Where it starts")).block();
+        bookPageService.saveElement(s.bookId, anduril, new ChapterLinkRequest("USED", true, "Reforged")).block();
 
         // Each form lists both books: the first link stays as it was, the second is new and gets the default role.
         locationService.updateLocation(bree, LocationRequest.builder().name(town).type("Town")
@@ -240,13 +302,13 @@ class StoryElementsTests {
                 List.of(s.bookId, second), List.of())).block();
 
         BookPageResponse first = bookPageService.getPage(s.bookId).block();
-        assertThat(first.locations()).extracting(l -> l.role(), l -> l.important(), l -> l.notes())
+        assertThat(first.elements(ElementKind.LOCATION)).extracting(l -> l.role(), l -> l.important(), l -> l.notes())
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("MAIN_SETTING", true, "Where it starts"));
-        assertThat(first.objects()).extracting(o -> o.role(), o -> o.important(), o -> o.notes())
+        assertThat(first.elements(ElementKind.OBJECT)).extracting(o -> o.role(), o -> o.important(), o -> o.notes())
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("USED", true, "Reforged"));
         BookPageResponse other = bookPageService.getPage(second).block();
-        assertThat(other.locations()).extracting(l -> l.role()).containsExactly("SETTING");
-        assertThat(other.objects()).extracting(o -> o.role()).containsExactly("APPEARS");
+        assertThat(other.elements(ElementKind.LOCATION)).extracting(l -> l.role()).containsExactly("SETTING");
+        assertThat(other.elements(ElementKind.OBJECT)).extracting(o -> o.role()).containsExactly("APPEARS");
     }
 
     // --- Events ---
@@ -256,17 +318,17 @@ class StoryElementsTests {
         Story s = story();
         Long second = chapterService.createChapter(s.bookId, "Chapter two", null, 2).block().getId();
         Long feast = event("Feast " + UUID.randomUUID());
-        chapterPageService.saveEvent(s.chapterId, feast, plain()).block();
-        chapterPageService.saveEvent(second, feast, plain()).block();
+        chapterPageService.saveElement(s.chapterId, feast, plain()).block();
+        chapterPageService.saveElement(second, feast, plain()).block();
         assertThat(placement(feast)).isEqualTo(placed(s.seriesId, Set.of(s.bookId), Set.of(s.chapterId, second)));
 
-        expectStatus(bookPageService.removeEvent(s.bookId, feast), HttpStatus.CONFLICT,
+        expectStatus(bookPageService.removeElement(s.bookId, feast), HttpStatus.CONFLICT,
                 "This event is still in chapters \"Chapter one\", \"Chapter two\". Remove it from those chapters first.");
 
         // Once its chapters let it go, the book can too; the series stays.
-        chapterPageService.removeLink(s.chapterId, ElementKind.EVENT, feast).block();
-        chapterPageService.removeLink(second, ElementKind.EVENT, feast).block();
-        bookPageService.removeEvent(s.bookId, feast).block();
+        chapterPageService.removeElement(s.chapterId, feast).block();
+        chapterPageService.removeElement(second, feast).block();
+        bookPageService.removeElement(s.bookId, feast).block();
         assertThat(placement(feast)).isEqualTo(placed(s.seriesId, Set.of(), Set.of()));
     }
 
@@ -275,16 +337,16 @@ class StoryElementsTests {
         Story s = story();
         Long second = chapterService.createChapter(s.bookId, "Chapter two", null, 2).block().getId();
         Long party = event("Party " + UUID.randomUUID());
-        chapterPageService.saveEvent(s.chapterId, party, new ChapterLinkRequest("FLASHBACK", true, "Remembered")).block();
+        chapterPageService.saveElement(s.chapterId, party, new ChapterLinkRequest("FLASHBACK", true, "Remembered")).block();
 
         // The form lists chapters: the first stays as it was, the second is new and gets the default role.
         eventService.updateEvent(party, EventRequest.builder().name("Party").type("Misc")
                 .chapterIds(List.of(s.chapterId, second)).build()).block();
         assertThat(placement(party)).isEqualTo(placed(s.seriesId, Set.of(s.bookId), Set.of(s.chapterId, second)));
-        assertThat(chapterPageService.getPage(s.chapterId).block().events())
+        assertThat(chapterPageService.getPage(s.chapterId).block().elements(ElementKind.EVENT))
                 .extracting(e -> e.role(), e -> e.important(), e -> e.notes())
                 .containsExactly(org.assertj.core.groups.Tuple.tuple("FLASHBACK", true, "Remembered"));
-        assertThat(chapterPageService.getPage(second).block().events()).extracting(e -> e.role()).containsExactly("OCCURS");
+        assertThat(chapterPageService.getPage(second).block().elements(ElementKind.EVENT)).extracting(e -> e.role()).containsExactly("OCCURS");
 
         // Leaving a chapter out takes the event out of it; its book and series stay while listed.
         eventService.updateEvent(party, EventRequest.builder().name("Party").type("Misc")
@@ -301,9 +363,9 @@ class StoryElementsTests {
         String name = "Sting " + UUID.randomUUID();
         Long sting = object(s.seriesId, name);
 
-        chapterPageService.saveObject(s.chapterId, sting, plain()).block();
+        chapterPageService.saveElement(s.chapterId, sting, plain()).block();
         assertThat(placement(sting)).isEqualTo(placed(s.seriesId, Set.of(s.bookId), Set.of(s.chapterId)));
-        expectStatus(chapterPageService.saveObject(elsewhere.chapterId, sting, plain()), HttpStatus.BAD_REQUEST,
+        expectStatus(chapterPageService.saveElement(elsewhere.chapterId, sting, plain()), HttpStatus.BAD_REQUEST,
                 "\"" + name + "\" belongs to a different series");
         expectStatus(objectService.updateObject(sting, new ObjectRequest(s.seriesId, name, "WEAPON", null, List.of(),
                 List.of(elsewhere.bookId), List.of())), HttpStatus.BAD_REQUEST, "\"Book one\" belongs to a different series");
@@ -347,7 +409,7 @@ class StoryElementsTests {
         Long inn = location("Inn " + UUID.randomUUID(), List.of());
         locationService.addContainedLocation(region, town).block();
         locationService.addContainedLocation(town, inn).block();
-        chapterPageService.saveLocation(s.chapterId, town, plain()).block();
+        chapterPageService.saveElement(s.chapterId, town, plain()).block();
         Long party = eventService.createEvent(EventRequest.builder().name("Party").type("Misc")
                 .locationIds(List.of(town)).build()).block().getId();
 
@@ -432,6 +494,15 @@ class StoryElementsTests {
 
     private static ChapterLinkRequest plain() {
         return new ChapterLinkRequest(null, null, null);
+    }
+
+    private PaginatedResponse<ElementSummary> list(List<String> kinds, Long seriesId, Long bookId, Long chapterId,
+                                                   String search, Integer page, Integer size) {
+        return elementService.list(kinds, seriesId, bookId, chapterId, search, page, size).block();
+    }
+
+    private static List<Long> ids(PaginatedResponse<ElementSummary> page) {
+        return page.getContent().stream().map(ElementSummary::id).toList();
     }
 
     private Placement placement(Long elementId) {

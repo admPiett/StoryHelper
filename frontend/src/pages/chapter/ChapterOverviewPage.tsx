@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
-import { CalendarRange, Eye, ListTree, MapPin, Package, PenLine, Pencil, Target, Trash2 } from 'lucide-react'
+import { ListTree, PenLine, Pencil, Target, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -27,21 +27,15 @@ import {
 } from '@/components/ui/alert-dialog'
 import { CharacterMentionInput } from '@/components/CharacterMentionInput'
 import { MentionText } from '@/components/MentionText'
-import { EmptyText, HighlightCard, ProgressTile } from '@/components/chapter/OverviewCards'
+import { ElementHighlights, EmptyText, ProgressTile } from '@/components/chapter/OverviewCards'
 import { ChapterTimingCard } from '@/components/dates/ChapterTimingCard'
-import { useCalendars } from '@/hooks/useCalendars'
-import { formatDays } from '@/lib/calendar'
 import type { ChapterPage } from '@/lib/api'
 import { chapterApi, extractApiError } from '@/lib/api'
-import { buildCharacterDetailPath } from '@/lib/characterRoutes'
-import { EVENT_ROLES, LOCATION_ROLES, OBJECT_ROLES, roleLabel } from '@/lib/chapterRoles'
-import { categoryLabel } from '@/lib/objects'
 import { chapterPath, useChapterPage } from '@/pages/chapter/chapterContext'
 
 /** At a glance: what the chapter is and is for, whose eyes it's seen through, and what matters in it. */
 export function ChapterOverviewPage() {
   const { page, setPage, reload } = useChapterPage()
-  const calendarFor = useCalendars(page.events.map((event) => event.timelineSeriesId))
   const navigate = useNavigate()
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -51,11 +45,6 @@ export function ChapterOverviewPage() {
   useEffect(() => {
     void reload()
   }, [reload])
-
-  const povCharacters = page.characters.filter((character) => character.role === 'POV')
-  const keyEvents = page.events.filter((event) => event.important)
-  const keyLocations = page.locations.filter((location) => location.important)
-  const keyObjects = page.objects.filter((object) => object.important)
 
   const handleDelete = async () => {
     try {
@@ -128,53 +117,7 @@ export function ChapterOverviewPage() {
 
       <div className="space-y-6">
         <ChapterTimingCard page={page} onPage={setPage} />
-        <HighlightCard
-          title="Point of view"
-          icon={<Eye className="h-4 w-4" aria-hidden="true" />}
-          empty="No POV character yet."
-          detailsPath={chapterPath(chapter.id, 'details')}
-          items={povCharacters.map((character) => ({
-            key: character.id,
-            title: <Link to={buildCharacterDetailPath(character.id)} className="hover:underline">{character.name}</Link>,
-            notes: character.notes,
-          }))}
-        />
-        <HighlightCard
-          title="Key events"
-          icon={<CalendarRange className="h-4 w-4" aria-hidden="true" />}
-          empty="No key events yet."
-          detailsPath={chapterPath(chapter.id, 'details')}
-          items={keyEvents.map((event) => ({
-            key: event.id,
-            title: <Link to={`/events?event=${event.id}`} className="hover:underline">{event.name}</Link>,
-            meta: `${roleLabel(EVENT_ROLES, event.role)} · ${formatDays(calendarFor(event.timelineSeriesId), event.startDay, event.endDay)}`,
-            notes: event.notes,
-          }))}
-        />
-        <HighlightCard
-          title="Key locations"
-          icon={<MapPin className="h-4 w-4" aria-hidden="true" />}
-          empty="No key locations yet."
-          detailsPath={chapterPath(chapter.id, 'details')}
-          items={keyLocations.map((location) => ({
-            key: location.id,
-            title: location.name,
-            meta: `${roleLabel(LOCATION_ROLES, location.role)} · ${location.type}`,
-            notes: location.notes,
-          }))}
-        />
-        <HighlightCard
-          title="Key objects"
-          icon={<Package className="h-4 w-4" aria-hidden="true" />}
-          empty="No key objects yet."
-          detailsPath={chapterPath(chapter.id, 'details')}
-          items={keyObjects.map((object) => ({
-            key: object.id,
-            title: <Link to={`/objects?object=${object.id}`} className="hover:underline">{object.name}</Link>,
-            meta: `${roleLabel(OBJECT_ROLES, object.role)} · ${categoryLabel(object.category)}`,
-            notes: object.notes,
-          }))}
-        />
+        <ElementHighlights parent="chapter" elements={page.elements} detailsPath={chapterPath(chapter.id, 'details')} />
       </div>
 
       <ChapterOverviewDialog open={editing} page={page} onClose={() => setEditing(false)} onSaved={reload} />

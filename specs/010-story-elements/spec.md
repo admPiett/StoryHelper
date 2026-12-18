@@ -2,7 +2,7 @@
 
 **Feature Branch**: `010-story-elements`  
 **Created**: 2026-12-17  
-**Status**: Draft  
+**Status**: Phases 1 and 2 done; phase 3 not started  
 **Input**: User description: "I am wondering if it would make sense to refactor the backend data so that characters, locations, objects and events are share a core table, with linked tables that describe the details. The core table would be fairly simple - name, description, type, created at, updated at. The primary reason for this would be to possibly simplfy relationships. All of these have relationships with series/books/chapters and to each other. On the the other hand, the types of relationships can be different - a location can be part of another location but a character cannot be part of another character." Follow-up: "no data to keep, write up the spec. I am planning on adding more kinds later"
 
 ## Summary
@@ -112,7 +112,8 @@ A kind is defined once in the backend, as an `ElementKind` enum that replaces `C
 | Roles in books and chapters (default) | POV, MAJOR, MINOR, MENTIONED (MINOR) | MAIN_SETTING, SETTING, MENTIONED (SETTING) | OCCURS, FLASHBACK, REFERENCED, FORESHADOWED (OCCURS) | APPEARS, USED, MENTIONED (APPEARS) |
 | Key flag | not used (POV marks them) | yes | yes | yes |
 | Unique name | no | within each of its series and books, and among locations in no series | no | within its series |
-| Own rules | can't leave its last book; can't be deleted while it has relationships | containment has no cycles | days are on the timeline of one of its series and agree with its Before/After relationships | none |
+| Books | at least one (book rule `KEEPS_ONE`, from phase 2) | any number | any number | any number |
+| Own rules | can't be deleted while it has relationships | containment has no cycles | days are on the timeline of one of its series and agree with its Before/After relationships | none |
 
 Type values keep today's spelling, so the API doesn't change in phase 1.
 
@@ -208,7 +209,7 @@ From now on Flyway manages the schema.
 
 Each phase is its own branch and leaves the app working.
 
-### Phase 1: shared storage (this branch)
+### Phase 1: shared storage (branch `010-story-elements`, done)
 
 Everything under Design. The API and the frontend don't change, except that ids are now unique across kinds. The phase is done when:
 
@@ -224,7 +225,7 @@ Everything under Design. The API and the frontend don't change, except that ids 
 - The backend starts on a fresh Postgres database from `docker compose`, with Flyway creating the schema. This is checked by hand, because the tests only use H2.
 - The README gets a "Data model" section (elements, kinds, how to add a kind and how to write a migration), and its database instructions are updated. The CHANGELOG gets an entry.
 
-### Phase 2: kinds drive the shared screens
+### Phase 2: kinds drive the shared screens (branch `010-story-elements-phase-2`, done)
 
 After this phase, a new kind needs no changes to the chapter and book pages.
 
@@ -235,6 +236,14 @@ After this phase, a new kind needs no changes to the chapter and book pages.
 - A frontend kind registry (`lib/kinds.ts`) holds each kind's label, icon, page path, type labels and roles, and how the overview picks its highlights (characters by POV, the others by the key flag). The Details sections, overview cards and link pickers are built from it.
 - `isDeleted` leaves the location and event responses.
 
+As built:
+
+- The link body stays `{ role, important, notes }`. Without a role, the kind's default is used. `important` is ignored for characters.
+- "A character can't leave its last book" became part of `ElementKind`, as its book rule (`KEEPS_ONE`; the other kinds are `ANY`), so the shared endpoint keeps it.
+- `GET /api/elements` sorts by name. `kind` can be repeated or comma-separated, in any case; an unknown kind is refused (400).
+- `elements` on a page is sorted by kind, then by day (events), then by role, then by name.
+- The pickers list a single-series kind (characters, objects) from the page's series only, and other kinds from every series.
+
 ### Phase 3: links and mentions for every kind
 
 - More pairs of kinds can be linked, with roles that read both ways (an Object → Character OWNER link shows as "Owner" on the object and "Owns" on the character). Every element's page gets a Links section.
@@ -244,10 +253,10 @@ After this phase, a new kind needs no changes to the chapter and book pages.
 
 ## Adding a kind (after phase 2)
 
-1. Add it to `ElementKind`: its types, series rule, roles, key flag and name rule.
+1. Add it to `ElementKind`: its types, series rule, book rule, roles, key flag and name rule.
 2. Add its detail table in a new migration, even with no columns of its own, with the fixed kind and the `(element_id, kind)` foreign key.
 3. Add its store, its service (for its own fields and rules), its controller and tests.
-4. Add it to the frontend kind registry, with its list page and form.
+4. Add it to the frontend kind registry (the `ElementKind` type in `lib/api.ts` and `KINDS` in `lib/kinds.ts`), and write its list page and form.
 
 Series, books, chapters, links and mentions need no new tables or code.
 

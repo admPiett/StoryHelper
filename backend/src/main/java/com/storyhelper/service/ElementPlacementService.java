@@ -63,7 +63,18 @@ public class ElementPlacementService {
 
     /** The element, locked until the end of the transaction, or empty if there's no element of the kind with that id. */
     public Mono<StoryElement> lock(ElementKind kind, Long elementId) {
-        return elements.lock(elementId).filter(element -> element.kind() == kind);
+        return lock(elementId).filter(element -> element.kind() == kind);
+    }
+
+    /** The element of whatever kind, locked until the end of the transaction, or empty if there's none with that id. */
+    public Mono<StoryElement> lock(Long elementId) {
+        return elements.lock(elementId);
+    }
+
+    /** As {@link #lock(Long)}, but 404 "Element not found with id: …" if there's no element with that id. */
+    public Mono<StoryElement> lockElement(Long elementId) {
+        return lock(elementId).switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,
+                "Element not found with id: " + elementId)));
     }
 
     /** As {@link #lock}, but 404 "&lt;Label&gt; not found with id: …" if there's no element of the kind with that id. */

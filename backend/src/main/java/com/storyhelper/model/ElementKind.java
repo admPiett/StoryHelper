@@ -5,8 +5,8 @@ import java.util.Locale;
 
 /**
  * The kinds of story element. A kind is defined here once: its types, how many series an element
- * can be in, the roles it can have in books and chapters, whether those links have a key flag, and
- * how unique its names must be. The shared code (placement, links, deleting, listing) reads its
+ * can be in, whether it can leave its last book, the roles it can have in books and chapters,
+ * whether those links have a key flag, and how unique its names must be. The shared code (placement, links, deleting, listing) reads its
  * rules from here; rules only one kind has stay in that kind's service.
  *
  * <p>Each kind has a detail table keyed by the element, with the kind fixed in a column, so the
@@ -15,19 +15,21 @@ import java.util.Locale;
  */
 public enum ElementKind {
 
-    CHARACTER("Character", List.of(), SeriesRule.EXACTLY_ONE_FIXED,
+    CHARACTER("Character", List.of(), SeriesRule.EXACTLY_ONE_FIXED, BookRule.KEEPS_ONE,
             List.of("POV", "MAJOR", "MINOR", "MENTIONED"), "MINOR", false, NameRule.NONE),
 
     LOCATION("Location",
             List.of("Inn", "House", "Building", "Farm", "Town", "City", "Region", "Country", "Island", "Mountain", "Landmass"),
-            SeriesRule.ANY, List.of("MAIN_SETTING", "SETTING", "MENTIONED"), "SETTING", true, NameRule.SERIES_AND_BOOKS),
+            SeriesRule.ANY, BookRule.ANY, List.of("MAIN_SETTING", "SETTING", "MENTIONED"), "SETTING", true,
+            NameRule.SERIES_AND_BOOKS),
 
     EVENT("Event", List.of("War", "Battle", "Birth", "Death", "Beginning", "Ending", "Misc"),
-            SeriesRule.ANY, List.of("OCCURS", "FLASHBACK", "REFERENCED", "FORESHADOWED"), "OCCURS", true, NameRule.NONE),
+            SeriesRule.ANY, BookRule.ANY, List.of("OCCURS", "FLASHBACK", "REFERENCED", "FORESHADOWED"), "OCCURS", true,
+            NameRule.NONE),
 
     OBJECT("Object",
             List.of("WEAPON", "ARMOR", "JEWELRY", "ARTIFACT", "TOOL", "DOCUMENT", "CLOTHING", "VEHICLE", "ANIMAL", "OTHER"),
-            SeriesRule.EXACTLY_ONE, List.of("APPEARS", "USED", "MENTIONED"), "APPEARS", true, NameRule.SERIES);
+            SeriesRule.EXACTLY_ONE, BookRule.ANY, List.of("APPEARS", "USED", "MENTIONED"), "APPEARS", true, NameRule.SERIES);
 
     /** How many series an element of the kind is in. */
     public enum SeriesRule {
@@ -37,6 +39,14 @@ public enum ElementKind {
         EXACTLY_ONE,
         /** Any number, including none. */
         ANY
+    }
+
+    /** Whether an element of the kind can leave its last book. */
+    public enum BookRule {
+        /** Any number of books, including none. */
+        ANY,
+        /** Once in a book, at least one: taking it out of its last book is refused (409). */
+        KEEPS_ONE
     }
 
     /** Where an element's name must be unique among elements of its kind (compared ignoring case). */
@@ -51,16 +61,18 @@ public enum ElementKind {
     private final String label;
     private final List<String> types;
     private final SeriesRule seriesRule;
+    private final BookRule bookRule;
     private final List<String> roles;
     private final String defaultRole;
     private final boolean keyFlag;
     private final NameRule nameRule;
 
-    ElementKind(String label, List<String> types, SeriesRule seriesRule, List<String> roles, String defaultRole,
-                boolean keyFlag, NameRule nameRule) {
+    ElementKind(String label, List<String> types, SeriesRule seriesRule, BookRule bookRule, List<String> roles,
+                String defaultRole, boolean keyFlag, NameRule nameRule) {
         this.label = label;
         this.types = types;
         this.seriesRule = seriesRule;
+        this.bookRule = bookRule;
         this.roles = roles;
         this.defaultRole = defaultRole;
         this.keyFlag = keyFlag;
@@ -91,11 +103,16 @@ public enum ElementKind {
         return seriesRule != SeriesRule.ANY;
     }
 
+    public BookRule bookRule() {
+        return bookRule;
+    }
+
     /** The roles the element can have in a book or chapter, in the order they're shown. */
     public List<String> roles() {
         return roles;
     }
 
+    /** The role a link gets when it's made without one, such as a book added because one of its chapters was. */
     public String defaultRole() {
         return defaultRole;
     }

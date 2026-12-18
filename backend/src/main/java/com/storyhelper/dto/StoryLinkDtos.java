@@ -1,22 +1,21 @@
 package com.storyhelper.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.storyhelper.model.ElementKind;
 
-/** How a character, event, location or object features in a chapter or book, as shown on their pages. */
+/** How an element features in a chapter or book, as shown on their pages. */
 public final class StoryLinkDtos {
 
     private StoryLinkDtos() {
     }
 
-    public record CharacterLink(Long id, String name, String role, String notes) {
-    }
-
-    public record EventLink(Long id, String name, String type, Integer startDay, Integer endDay, Long timelineSeriesId,
-                            String role, boolean important, String notes) {
-    }
-
-    public record LocationLink(Long id, String name, String type, String role, boolean important, String notes) {
-    }
-
-    public record ObjectLink(Long id, String name, String category, String role, boolean important, String notes) {
+    /**
+     * One element in a chapter or book, of any kind, with its role there, key flag and notes. The
+     * type is the kind's own classification (an object's category); characters have none. Only
+     * events have days. Empty values are left out of the JSON.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ElementLink(Long id, ElementKind kind, String name, String type, String role, boolean important,
+                              String notes, Integer startDay, Integer endDay, Long timelineSeriesId) {
     }
 }

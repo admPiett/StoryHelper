@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/select'
 import type { ChapterLinkRequest } from '@/lib/api'
 import { extractApiError } from '@/lib/api'
-import type { RoleOption } from '@/lib/chapterRoles'
+import type { RoleOption } from '@/lib/kinds'
 
 export interface LinkedRecord {
   id: number
@@ -47,7 +47,7 @@ interface LinkSectionProps {
   noun: string
   roles: RoleOption<string>[]
   defaultRole: string
-  /** Events and locations can be marked key, which puts them on the overview. */
+  /** Whether links can be marked key, which puts them on the overview (every kind but characters). */
   showImportant: boolean
   items: LinkedRecord[]
   loadCandidates: () => Promise<LinkCandidate[]>

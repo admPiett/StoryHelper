@@ -24,7 +24,6 @@ public class LocationDetailResponse {
     private List<AssociationSummary> associatedBooks;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
-    private Boolean isDeleted;
 
     @Data
     @Builder

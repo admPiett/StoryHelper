@@ -1,8 +1,11 @@
 import { Link } from 'react-router-dom'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import type { ChapterDocumentSummary } from '@/lib/api'
+import type { ChapterDocumentSummary, ElementLink } from '@/lib/api'
 import { formatTimestamp } from '@/lib/format'
+import type { ElementParent } from '@/lib/kinds'
+import { KIND_LIST, describeElement, elementsOf, roleLabel } from '@/lib/kinds'
+import { useCalendars } from '@/hooks/useCalendars'
 
 export function EmptyText({ children }: { children: React.ReactNode }) {
   return <span className="text-sm italic text-muted-foreground">{children}</span>
@@ -97,5 +100,53 @@ export function HighlightCard({
         </ul>
       )}
     </Card>
+  )
+}
+
+/** A card for each kind: the elements that matter most in the chapter or book, as each kind picks them. */
+export function ElementHighlights({
+  parent,
+  elements,
+  detailsPath,
+}: {
+  parent: ElementParent
+  elements: ElementLink[]
+  detailsPath: string
+}) {
+  const calendarFor = useCalendars(elements.map((element) => element.timelineSeriesId))
+  return (
+    <>
+      {KIND_LIST.map((kind) => {
+        const highlight = kind.highlights[parent]
+        const Icon = highlight.icon
+        return (
+          <HighlightCard
+            key={kind.kind}
+            title={highlight.title}
+            icon={<Icon className="h-4 w-4" aria-hidden="true" />}
+            empty={highlight.empty}
+            detailsPath={detailsPath}
+            items={elementsOf(elements, kind.kind)
+              .filter(highlight.picks)
+              .map((element) => {
+                const href = kind.path?.(element.id)
+                const role = highlight.showsRole ? roleLabel(kind.roles, element.role) : undefined
+                return {
+                  key: element.id,
+                  title: href ? (
+                    <Link to={href} className="hover:underline">
+                      {element.name}
+                    </Link>
+                  ) : (
+                    element.name
+                  ),
+                  meta: [role, describeElement(element, calendarFor(element.timelineSeriesId))].filter(Boolean).join(' · ') || undefined,
+                  notes: element.notes,
+                }
+              })}
+          />
+        )
+      })}
+    </>
   )
 }

@@ -50,7 +50,6 @@ describe('EventPage', () => {
         characters: [],
         locations: [],
         relationships: [],
-        isDeleted: false,
       },
     }))
   })

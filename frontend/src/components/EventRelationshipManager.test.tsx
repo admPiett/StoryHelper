@@ -35,7 +35,6 @@ const war: StoryEventDetail = {
       relatedEvent: { id: 2, name: 'Sauron returns', type: 'Beginning', startDay: -49 },
     },
   ],
-  isDeleted: false,
   createdAt: '',
   updatedAt: '',
 }

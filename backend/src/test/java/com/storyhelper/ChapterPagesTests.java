@@ -85,20 +85,20 @@ class ChapterPagesTests {
         Fixture f = fixture();
         Long sam = character(f.seriesId, null, "Sam");
 
-        pageService.saveCharacter(f.chapterId, sam, new ChapterLinkRequest(null, null, null)).block();
-        ChapterPageResponse page = pageService.saveCharacter(f.chapterId, f.characterId,
+        pageService.saveElement(f.chapterId, sam, new ChapterLinkRequest(null, null, null)).block();
+        ChapterPageResponse page = pageService.saveElement(f.chapterId, f.characterId,
                 new ChapterLinkRequest("POV", null, "  Sees the Ring for the first time  ")).block();
 
-        assertThat(page.characters()).extracting(c -> c.id(), c -> c.role(), c -> c.notes())
+        assertThat(page.elements(ElementKind.CHARACTER)).extracting(c -> c.id(), c -> c.role(), c -> c.notes())
                 .containsExactly(tuple(f.characterId, "POV", "Sees the Ring for the first time"), tuple(sam, "MINOR", null));
 
         // Saving again updates rather than duplicating.
-        page = pageService.saveCharacter(f.chapterId, sam, new ChapterLinkRequest("MENTIONED", null, "Asleep")).block();
-        assertThat(page.characters()).hasSize(2);
-        assertThat(page.characters().get(1).role()).isEqualTo("MENTIONED");
+        page = pageService.saveElement(f.chapterId, sam, new ChapterLinkRequest("MENTIONED", null, "Asleep")).block();
+        assertThat(page.elements(ElementKind.CHARACTER)).hasSize(2);
+        assertThat(page.elements(ElementKind.CHARACTER).get(1).role()).isEqualTo("MENTIONED");
 
-        page = pageService.removeLink(f.chapterId, ElementKind.CHARACTER, sam).block();
-        assertThat(page.characters()).extracting(c -> c.id()).containsExactly(f.characterId);
+        page = pageService.removeElement(f.chapterId, sam).block();
+        assertThat(page.elements(ElementKind.CHARACTER)).extracting(c -> c.id()).containsExactly(f.characterId);
     }
 
     @Test
@@ -107,13 +107,13 @@ class ChapterPagesTests {
         Long otherSeries = fixture().seriesId;
         Long stranger = character(otherSeries, null, "Stranger");
 
-        expectStatus(pageService.saveCharacter(f.chapterId, f.characterId, new ChapterLinkRequest("HERO", null, null)),
+        expectStatus(pageService.saveElement(f.chapterId, f.characterId, new ChapterLinkRequest("HERO", null, null)),
                 HttpStatus.BAD_REQUEST, "role must be one of");
-        expectStatus(pageService.saveCharacter(f.chapterId, stranger, new ChapterLinkRequest(null, null, null)),
+        expectStatus(pageService.saveElement(f.chapterId, stranger, new ChapterLinkRequest(null, null, null)),
                 HttpStatus.BAD_REQUEST, "different series");
-        expectStatus(pageService.saveCharacter(f.chapterId, Long.MAX_VALUE, new ChapterLinkRequest(null, null, null)),
-                HttpStatus.NOT_FOUND, "Character not found");
-        expectStatus(pageService.removeLink(f.chapterId, ElementKind.CHARACTER, f.characterId),
+        expectStatus(pageService.saveElement(f.chapterId, Long.MAX_VALUE, new ChapterLinkRequest(null, null, null)),
+                HttpStatus.NOT_FOUND, "Element not found with id: " + Long.MAX_VALUE);
+        expectStatus(pageService.removeElement(f.chapterId, f.characterId),
                 HttpStatus.NOT_FOUND, "isn't linked");
     }
 
@@ -123,9 +123,9 @@ class ChapterPagesTests {
         Long eventId = eventService.createEvent(EventRequest.builder().name("Breaking of the Fellowship").type("Ending").build())
                 .block().getId();
 
-        ChapterPageResponse page = pageService.saveEvent(f.chapterId, eventId,
+        ChapterPageResponse page = pageService.saveElement(f.chapterId, eventId,
                 new ChapterLinkRequest("FLASHBACK", true, "Remembered by Frodo")).block();
-        assertThat(page.events()).extracting(e -> e.id(), e -> e.role(), e -> e.important(), e -> e.notes())
+        assertThat(page.elements(ElementKind.EVENT)).extracting(e -> e.id(), e -> e.role(), e -> e.important(), e -> e.notes())
                 .containsExactly(tuple(eventId, "FLASHBACK", true, "Remembered by Frodo"));
         assertThat(eventService.getEventDetail(eventId).block().getAssociatedSeries()).extracting(s -> s.getId()).containsExactly(f.seriesId);
         assertThat(eventService.getEventDetail(eventId).block().getAssociatedBooks()).extracting(b -> b.getId()).containsExactly(f.bookId);
@@ -133,26 +133,26 @@ class ChapterPagesTests {
         // Editing the event elsewhere keeps the chapter link's details.
         eventService.updateEvent(eventId, EventRequest.builder().name("Breaking of the Fellowship").type("Ending")
                 .seriesIds(List.of(f.seriesId)).bookIds(List.of(f.bookId)).chapterIds(List.of(f.chapterId)).build()).block();
-        assertThat(pageService.getPage(f.chapterId).block().events())
+        assertThat(pageService.getPage(f.chapterId).block().elements(ElementKind.EVENT))
                 .extracting(e -> e.role(), e -> e.notes()).containsExactly(tuple("FLASHBACK", "Remembered by Frodo"));
 
         // A deleted event drops off the page.
         eventService.deleteEvent(eventId).block();
-        assertThat(pageService.getPage(f.chapterId).block().events()).isEmpty();
+        assertThat(pageService.getPage(f.chapterId).block().elements(ElementKind.EVENT)).isEmpty();
     }
 
     @Test
     void locationsCarryARoleAndImportance() {
         Fixture f = fixture();
-        ChapterPageResponse page = pageService.saveLocation(f.chapterId, f.locationId,
+        ChapterPageResponse page = pageService.saveElement(f.chapterId, f.locationId,
                 new ChapterLinkRequest("MAIN_SETTING", true, null)).block();
-        assertThat(page.locations()).extracting(l -> l.id(), l -> l.role(), l -> l.important())
+        assertThat(page.elements(ElementKind.LOCATION)).extracting(l -> l.id(), l -> l.role(), l -> l.important())
                 .containsExactly(tuple(f.locationId, "MAIN_SETTING", true));
 
         locationService.deleteLocation(f.locationId).block();
-        assertThat(pageService.getPage(f.chapterId).block().locations()).isEmpty();
-        expectStatus(pageService.saveLocation(f.chapterId, f.locationId, new ChapterLinkRequest(null, null, null)),
-                HttpStatus.NOT_FOUND, "Location not found");
+        assertThat(pageService.getPage(f.chapterId).block().elements(ElementKind.LOCATION)).isEmpty();
+        expectStatus(pageService.saveElement(f.chapterId, f.locationId, new ChapterLinkRequest(null, null, null)),
+                HttpStatus.NOT_FOUND, "Element not found with id: " + f.locationId);
     }
 
     // --- Outline and text ---

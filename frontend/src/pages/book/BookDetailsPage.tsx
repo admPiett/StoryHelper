@@ -9,14 +9,7 @@ import type { CharacterRequest } from '@/lib/api'
 import { bookPageApi, characterApi, extractApiError } from '@/lib/api'
 import { useBookPage } from '@/pages/book/bookContext'
 
-const DESCRIPTIONS = {
-  characters: 'Who is in the book, and how big a part each plays. Edit a character or their relationships on their own page.',
-  events: 'What happens in the book, is remembered, or is set up for later books. Mark key events to show them on the overview.',
-  locations: 'Where the book takes place, and places that come up. Mark key locations to show them on the overview.',
-  objects: "Things and animals in the book. An object stays here while one of the book's chapters has it. Mark key objects to show them on the overview.",
-}
-
-/** The book's characters, events and locations, and how each features in it. */
+/** The elements in the book, a section for each kind, and how each one features in it. */
 export function BookDetailsPage() {
   const { page, setPage } = useBookPage()
   const bookId = page.book.id
@@ -28,7 +21,7 @@ export function BookDetailsPage() {
     setSaving(true)
     try {
       const { data: created } = await characterApi.create({ ...request, seriesId: page.book.seriesId })
-      setPage((await bookPageApi.saveLink(bookId, 'characters', created.id, { role: 'MAJOR' })).data)
+      setPage((await bookPageApi.saveElement(bookId, created.id, { role: 'MAJOR' })).data)
       setCandidatesVersion((v) => v + 1)
       setCreating(false)
       toast.success('Character created and added to this book')
@@ -42,21 +35,21 @@ export function BookDetailsPage() {
   return (
     <>
       <StoryLinkSections
-        parentNoun="book"
+        parent="book"
         seriesId={page.series.id}
-        characters={page.characters}
-        events={page.events}
-        locations={page.locations}
-        objects={page.objects}
-        descriptions={DESCRIPTIONS}
-        onSave={async (kind, id, request) => setPage((await bookPageApi.saveLink(bookId, kind, id, request)).data)}
-        onRemove={async (kind, id) => setPage((await bookPageApi.removeLink(bookId, kind, id)).data)}
-        characterCandidatesVersion={candidatesVersion}
-        characterActions={
-          <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
-            <Plus className="mr-1 h-4 w-4" aria-hidden="true" /> New character
-          </Button>
-        }
+        elements={page.elements}
+        onSave={async (id, request) => setPage((await bookPageApi.saveElement(bookId, id, request)).data)}
+        onRemove={async (id) => setPage((await bookPageApi.removeElement(bookId, id)).data)}
+        extras={{
+          CHARACTER: {
+            candidatesVersion,
+            actions: (
+              <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
+                <Plus className="mr-1 h-4 w-4" aria-hidden="true" /> New character
+              </Button>
+            ),
+          },
+        }}
       />
 
       <Dialog open={creating} onOpenChange={(open) => !saving && setCreating(open)}>
