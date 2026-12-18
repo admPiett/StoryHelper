@@ -5,6 +5,7 @@ import { Separator } from '@/components/ui/separator'
 import { LocationContainmentManager } from '@/components/LocationContainmentManager'
 import { LocationSeriesBookPicker } from '@/components/LocationSeriesBookPicker'
 import { MentionText } from '@/components/MentionText'
+import { AsOfSection } from '@/components/elements/AsOfSection'
 import { ElementLinks } from '@/components/elements/ElementLinks'
 import { MentionReferences } from '@/components/elements/MentionReferences'
 import type { Location, LocationDetail } from '@/lib/api'
@@ -78,22 +79,30 @@ export function LocationDetailView({
 
       <Separator />
 
-      <LocationContainmentManager
-        location={location}
-        availableLocations={availableLocations}
-        onUpdated={onContainmentUpdated}
-      />
+      <AsOfSection seriesIds={(location.associatedSeries ?? []).map((series) => series.id)}>
+        {(point) => (
+          <>
+            <LocationContainmentManager
+              location={location}
+              availableLocations={availableLocations}
+              onUpdated={onContainmentUpdated}
+              asOf={point}
+            />
 
-      <Separator />
+            <Separator />
 
-      <ElementLinks
-        element={{
-          id: location.id,
-          kind: 'LOCATION',
-          name: location.name,
-          seriesIds: (location.associatedSeries ?? []).map((series) => series.id),
-        }}
-      />
+            <ElementLinks
+              element={{
+                id: location.id,
+                kind: 'LOCATION',
+                name: location.name,
+                seriesIds: (location.associatedSeries ?? []).map((series) => series.id),
+              }}
+              asOf={point}
+            />
+          </>
+        )}
+      </AsOfSection>
 
       <Separator />
 

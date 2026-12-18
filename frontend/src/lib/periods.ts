@@ -78,3 +78,48 @@ export function isCompleteBound(bound?: BoundRequest): boolean {
       return bound.chapterId != null
   }
 }
+
+/** A day on one series' timeline, which relationships can be checked against. */
+export interface AsOfPoint {
+  seriesId: number
+  day: number
+}
+
+/** Whether a relationship is true on a day: yes, no, or can't tell. */
+export type AsOfStatus = 'true' | 'false' | 'unknown'
+
+/**
+ * Whether a period holds on a day. No period is always true. A period on another series' timeline
+ * can't be placed. An end that hasn't resolved can't be placed either, unless the other end already
+ * rules the day out. Both ends count: a period from day 10 to day 20 is true on both.
+ */
+export function statusAsOf(period: Period | null | undefined, point: AsOfPoint): AsOfStatus {
+  if (!period || (!period.start && !period.end)) return 'true'
+  if (period.timelineSeriesId == null || period.timelineSeriesId !== point.seriesId) return 'unknown'
+  const check = (bound: Bound | null | undefined, holds: (day: number) => boolean): AsOfStatus => {
+    if (!bound) return 'true'
+    if (bound.resolvedDay == null) return 'unknown'
+    return holds(bound.resolvedDay) ? 'true' : 'false'
+  }
+  const statuses = [check(period.start, (day) => day <= point.day), check(period.end, (day) => day >= point.day)]
+  if (statuses.includes('false')) return 'false'
+  return statuses.includes('unknown') ? 'unknown' : 'true'
+}
+
+/**
+ * Splits relationships by a day: those true then (including those always true), those that can't be
+ * placed, and those not true then. With no day, they're all shown.
+ */
+export function splitAsOf<T>(
+  items: T[],
+  periodOf: (item: T) => Period | null | undefined,
+  point?: AsOfPoint,
+): { shown: T[]; cantTell: T[]; hidden: T[] } {
+  if (!point) return { shown: items, cantTell: [], hidden: [] }
+  const result = { shown: [] as T[], cantTell: [] as T[], hidden: [] as T[] }
+  for (const item of items) {
+    const status = statusAsOf(periodOf(item), point)
+    ;(status === 'true' ? result.shown : status === 'unknown' ? result.cantTell : result.hidden).push(item)
+  }
+  return result
+}

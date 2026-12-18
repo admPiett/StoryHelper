@@ -2,7 +2,7 @@
 
 **Feature Branch**: `011-timed-relationships`  
 **Created**: 2026-12-18  
-**Status**: Phases 1 and 2 done; phase 3 not started  
+**Status**: Done (phases 1–3)  
 **Input**: User description: "I want to allow relationships between entities to exist only for some period of time. For example, a character might live at a location but then move to another location. Here is the tricky part - I want to be able to define that time period in multiple different ways. I want to be able to set the dates directly on the relationship itself, either relative or absolute timing. I also want to be able to have it be determinded my the date of another entity - for example an event or a chapter."
 
 ## Clarifications
@@ -132,9 +132,17 @@ As built:
 - Character relationships and containment have no notes, so when an event or chapter their bound follows is deleted before it had a day, the bound just becomes open.
 - The period sentence, warning, **Set when** button and editor are one component, `PeriodLine`, shared by links, relationships and containment. The containment pane offers locations already inside, since a pair can repeat.
 
-### Phase 3: "as of" on element pages
+### Phase 3: "as of" on element pages (done)
 
 - The As of picker, the filtering and the Can't tell group, and the page address.
+
+As built:
+
+- It's all in the frontend: periods already come with their resolved days and timeline, so `statusAsOf` and `splitAsOf` (in `lib/periods.ts`) sort each list into true then, can't tell and not true then. An end that hasn't resolved can't be placed, unless the other end already rules the day out.
+- The address keeps `asOf` as described, plus `asOfSeries` for an element in several series; anything that can't be read means all time. The picker writes the address in place (no new history entry for every keystroke).
+- An event or chapter is looked up among the timeline's events and chapters, the same lists the period editor offers (up to 100 events). One with no date yet, or not on that timeline, shows everything and says why.
+- A character's page now lists its relationships, read-only, with their periods, so As of has them to filter; they're still changed in Manage Relationships, which always shows them all. Event-to-event relationships (before, after, causes) have no periods and aren't filtered.
+- `AsOfSection` puts the picker above the sections it filters on each page; `AsOfList` shows a list's three groups.
 
 ## Requirements
 

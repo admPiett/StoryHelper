@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-18 - Relationships Over Time, phase 3 (Feature 011)
+
+### Added
+- **As of** on every character, location, event and object page: **All time**, a day (a day number, or a date when the series has a calendar), or the start of an event or chapter. With a day chosen, links, relationships and containment show those true then (and those always true), those it can't tell under **Can't tell** (an end with no date yet, or a period on another series' timeline), and a **Show N not true then** button for the rest.
+- The choice is kept in the page's address (`?asOf=day:12`, `?asOf=event:41`, `?asOf=chapter:30`, with `&asOfSeries=3` for an element in several series), so it can be shared and survives a reload.
+- A character's page lists its relationships with when each is true.
+
+### Validation
+- Backend unchanged since phase 2: `mvn test` PASS (137 tests, 0 failures).
+- Frontend: `tsc` PASS, `vitest` PASS (32 files, 96 tests), including new tests for the as-of address, sorting periods by a day, the picker on an element page and containment as of a day, `vite build` PASS, ESLint shows only the 5 existing problems.
+
 ## 2026-12-18 - Relationships Over Time, phase 2 (Feature 011)
 
 ### Added

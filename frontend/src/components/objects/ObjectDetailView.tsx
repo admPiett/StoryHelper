@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { ObjectIcon } from '@/components/objects/ObjectIcon'
 import { MentionText } from '@/components/MentionText'
+import { AsOfSection } from '@/components/elements/AsOfSection'
 import { ElementLinks } from '@/components/elements/ElementLinks'
 import { MentionReferences } from '@/components/elements/MentionReferences'
 import type { StoryObjectDetail } from '@/lib/api'
@@ -96,7 +97,11 @@ export function ObjectDetailView({ object, onEdit }: ObjectDetailViewProps) {
 
       <Separator />
 
-      <ElementLinks element={{ id: object.id, kind: 'OBJECT', name: object.name, seriesIds: [object.seriesId] }} />
+      <AsOfSection seriesIds={[object.seriesId]}>
+        {(point) => (
+          <ElementLinks element={{ id: object.id, kind: 'OBJECT', name: object.name, seriesIds: [object.seriesId] }} asOf={point} />
+        )}
+      </AsOfSection>
 
       <Separator />
 

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { EventRelationshipManager } from '@/components/EventRelationshipManager'
 import { MentionText } from '@/components/MentionText'
+import { AsOfSection } from '@/components/elements/AsOfSection'
 import { ElementLinks } from '@/components/elements/ElementLinks'
 import { MentionReferences } from '@/components/elements/MentionReferences'
 import type { StoryEventDetail, StoryEventLink } from '@/lib/api'
@@ -68,14 +69,19 @@ export function EventDetailView({ event, onEdit, onRelationshipsChanged, onOpenE
 
       <Separator />
 
-      <ElementLinks
-        element={{
-          id: event.id,
-          kind: 'EVENT',
-          name: event.name,
-          seriesIds: event.associatedSeries.map((series) => series.id),
-        }}
-      />
+      <AsOfSection seriesIds={event.associatedSeries.map((series) => series.id)}>
+        {(point) => (
+          <ElementLinks
+            element={{
+              id: event.id,
+              kind: 'EVENT',
+              name: event.name,
+              seriesIds: event.associatedSeries.map((series) => series.id),
+            }}
+            asOf={point}
+          />
+        )}
+      </AsOfSection>
 
       <Separator />
 

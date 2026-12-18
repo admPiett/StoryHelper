@@ -103,4 +103,24 @@ describe('LocationContainmentManager', () => {
     expect(apiMock.locationApi.removeContainment).toHaveBeenCalledWith(70)
     expect(onUpdated).toHaveBeenCalledWith(3)
   })
+
+  it('shows containment true on the "as of" day, and hides the rest until asked', async () => {
+    const user = userEvent.setup()
+    render(
+      <LocationContainmentManager
+        location={shire}
+        availableLocations={[bagEndLocation]}
+        onUpdated={vi.fn()}
+        asOf={{ seriesId: 1, day: 15 }}
+      />,
+    )
+
+    expect(screen.getByText('No contained locations then.')).toBeInTheDocument()
+    expect(screen.queryByText('Until day 10')).not.toBeInTheDocument()
+    expect(screen.getByText('Middle-earth')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Show 2 not true then' }))
+    expect(screen.getByText('Until day 10')).toBeInTheDocument()
+    expect(screen.getByText('From day 20')).toBeInTheDocument()
+  })
 })

@@ -7,12 +7,14 @@ import { Card } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { AsOfList } from '@/components/elements/AsOfList'
 import { PeriodLine } from '@/components/elements/PeriodLine'
 import type { ElementKind, ElementSummary, LinkedElement, LinkRequest, NewLinkRequest } from '@/lib/api'
 import { elementApi, extractApiError, linkApi } from '@/lib/api'
 import { KINDS, typeLabel } from '@/lib/kinds'
 import type { LinkSide } from '@/lib/links'
 import { linkSides } from '@/lib/links'
+import type { AsOfPoint } from '@/lib/periods'
 import { periodToRequest } from '@/lib/periods'
 
 /** The element whose links are shown. */
@@ -28,8 +30,9 @@ export interface LinkedFrom {
  * An element's links to other kinds: a section for each kind it can be linked to, with how each one
  * is linked, when, notes, and adding more. A link made here shows on the other element's page too.
  * Two elements can be linked more than once, for different periods: each link is its own row.
+ * With an "as of" day, each section shows the links true then first.
  */
-export function ElementLinks({ element }: { element: LinkedFrom }) {
+export function ElementLinks({ element, asOf }: { element: LinkedFrom; asOf?: AsOfPoint }) {
   const [links, setLinks] = useState<LinkedElement[] | null>(null)
 
   useEffect(() => {
@@ -79,6 +82,7 @@ export function ElementLinks({ element }: { element: LinkedFrom }) {
           element={element}
           side={side}
           links={links === null ? null : links.filter((link) => link.kind === side.other)}
+          asOf={asOf}
           onCreate={create}
           onUpdate={update}
           onRemove={remove}
@@ -97,6 +101,7 @@ function LinksToKind({
   element,
   side,
   links,
+  asOf,
   onCreate,
   onUpdate,
   onRemove,
@@ -104,6 +109,7 @@ function LinksToKind({
   element: LinkedFrom
   side: LinkSide
   links: LinkedElement[] | null
+  asOf?: AsOfPoint
   onCreate: (request: NewLinkRequest) => Promise<void>
   onUpdate: (linkId: number, request: LinkRequest) => Promise<void>
   onRemove: (linkId: number) => Promise<void>
@@ -190,18 +196,28 @@ function LinksToKind({
       ) : links.length === 0 ? (
         <p className="mb-4 text-sm italic text-muted-foreground">No {other.noun}s linked yet.</p>
       ) : (
-        <ul className="mb-4 divide-y rounded-md border">
-          {links.map((link) => (
-            <LinkRow
-              key={link.linkId}
-              element={element}
-              link={link}
-              side={side}
-              onUpdate={(request) => onUpdate(link.linkId, request)}
-              onRemove={() => remove(link)}
-            />
-          ))}
-        </ul>
+        <div className="mb-4">
+          <AsOfList
+            items={links}
+            periodOf={(link) => link.period}
+            point={asOf}
+            noun={`${other.noun}s linked`}
+            render={(items) => (
+              <ul className="divide-y rounded-md border">
+                {items.map((link) => (
+                  <LinkRow
+                    key={link.linkId}
+                    element={element}
+                    link={link}
+                    side={side}
+                    onUpdate={(request) => onUpdate(link.linkId, request)}
+                    onRemove={() => remove(link)}
+                  />
+                ))}
+              </ul>
+            )}
+          />
+        </div>
       )}
 
       <div className="flex flex-col gap-2 sm:flex-row">

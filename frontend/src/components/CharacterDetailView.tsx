@@ -4,9 +4,14 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { MentionText } from '@/components/MentionText'
+import { AsOfSection } from '@/components/elements/AsOfSection'
 import { ElementLinks } from '@/components/elements/ElementLinks'
 import { MentionReferences } from '@/components/elements/MentionReferences'
-import type { Character } from '@/lib/api'
+import type { Character, RelationshipDetail } from '@/lib/api'
+import { AsOfList } from '@/components/elements/AsOfList'
+import { useCalendar } from '@/hooks/useCalendars'
+import type { AsOfPoint } from '@/lib/periods'
+import { periodText } from '@/lib/periods'
 import { buildCharacterDisplayName } from '@/lib/characters'
 
 export type CharacterDetailStatus = 'loading' | 'ready' | 'error' | 'not-found'
@@ -143,18 +148,70 @@ export function CharacterDetailView({
 
       <Separator />
 
-      <ElementLinks
-        element={{
-          id: character.id,
-          kind: 'CHARACTER',
-          name: buildCharacterDisplayName(character),
-          seriesIds: [character.seriesId],
-        }}
-      />
+      <AsOfSection seriesIds={character.seriesId != null ? [character.seriesId] : []}>
+        {(point) => (
+          <>
+            <CharacterRelationships character={character} asOf={point} />
+
+            <Separator />
+
+            <ElementLinks
+              element={{
+                id: character.id,
+                kind: 'CHARACTER',
+                name: buildCharacterDisplayName(character),
+                seriesIds: [character.seriesId],
+              }}
+              asOf={point}
+            />
+          </>
+        )}
+      </AsOfSection>
 
       <Separator />
 
       <MentionReferences elementId={character.id} />
     </section>
+  )
+}
+
+/** The character's relationships with when each is true, as of the page's day. They're changed in Manage Relationships. */
+function CharacterRelationships({ character, asOf }: { character: Character; asOf?: AsOfPoint }) {
+  return (
+    <div>
+      <p className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Relationships</p>
+      {(character.relationships ?? []).length === 0 ? (
+        <p className="text-sm italic text-muted-foreground">No relationships yet.</p>
+      ) : (
+        <AsOfList
+          items={character.relationships}
+          periodOf={(rel) => rel.period}
+          point={asOf}
+          noun="relationships"
+          render={(items) => (
+            <ul className="divide-y rounded-md border" aria-label="Relationships">
+              {items.map((rel) => (
+                <RelationshipRow key={rel.relationshipId} rel={rel} />
+              ))}
+            </ul>
+          )}
+        />
+      )}
+    </div>
+  )
+}
+
+function RelationshipRow({ rel }: { rel: RelationshipDetail }) {
+  const calendar = useCalendar(rel.period?.timelineSeriesId ?? undefined)
+  return (
+    <li className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-3 py-2 text-sm">
+      <span>
+        <span className="text-muted-foreground">{rel.relationshipType}:</span>{' '}
+        <Link to={`/characters/${rel.relatedCharacterId}`} className="font-medium hover:underline">
+          {rel.relatedCharacterName}
+        </Link>
+      </span>
+      <span className={rel.period ? 'text-xs' : 'text-xs text-muted-foreground'}>{periodText(rel.period, calendar)}</span>
+    </li>
   )
 }

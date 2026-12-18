@@ -305,6 +305,16 @@ An end tied to an event or chapter follows it: when the event or chapter moves, 
 - Deleting an event, chapter or book that an end follows keeps the day the end fell on. If it had no day, the end becomes open and the link's notes say what it followed. (Character relationships and containment have no notes, so their end just becomes open.)
 - A character can have the same relationship with another more than once, and a location can be inside another more than once, each with its own period. Containment still refuses cycles, whatever the periods.
 
+### As of a day
+
+Every character, location, event and object page has an **As of** picker: **All time** (the default), a day, an event or a chapter. An event or chapter means its start day. With a day chosen, the page's links, relationships (on a character's page) and containment (on a location's page) show:
+
+- those true on that day, and those with no period, which are always true;
+- under **Can't tell**, those that can't be placed: an end with no date yet, or a period on another series' timeline;
+- a **Show N not true then** button for the rest.
+
+The choice is kept in the page's address, such as `?asOf=day:12`, `?asOf=event:41` or `?asOf=chapter:30`, so it can be shared and survives a reload. For an element in several series, the picker also chooses the series whose timeline the day is on (`&asOfSeries=3`). An event or chapter with no date yet shows everything, and says so.
+
 ---
 
 ## Mentions

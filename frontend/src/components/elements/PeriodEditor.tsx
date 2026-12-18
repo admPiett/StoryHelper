@@ -1,18 +1,16 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { StoryDayInput } from '@/components/dates/StoryDayInput'
 import { useCalendar } from '@/hooks/useCalendars'
-import type { Bound, BoundEdge, BoundRequest, BoundType, Chapter, PeriodRequest, StoryEvent } from '@/lib/api'
-import { bookApi, chapterApi, eventApi, seriesApi } from '@/lib/api'
+import type { ChapterOption } from '@/hooks/useTimelineAnchors'
+import { useTimelineAnchors } from '@/hooks/useTimelineAnchors'
+import { useSeriesTitles } from '@/hooks/useSeriesTitles'
+import type { Bound, BoundEdge, BoundRequest, BoundType, PeriodRequest, StoryEvent } from '@/lib/api'
 import { formatDays } from '@/lib/calendar'
 import { isCompleteBound, periodText } from '@/lib/periods'
 
 type Side = 'start' | 'end'
-
-interface ChapterOption extends Chapter {
-  bookTitle: string
-}
 
 interface PeriodEditorProps {
   /** The two related things, for messages: "Bilbo and Bag End". */
@@ -36,8 +34,6 @@ export function PeriodEditor({ pairLabel, sharedSeriesIds, initial, onSave, onCa
   const [chosenTimeline, setChosenTimeline] = useState<number | undefined>(initial?.timelineSeriesId)
   const [start, setStart] = useState<BoundRequest | undefined>(initial?.start)
   const [end, setEnd] = useState<BoundRequest | undefined>(initial?.end)
-  const [seriesTitles, setSeriesTitles] = useState<Record<number, string>>({})
-  const [loaded, setLoaded] = useState<{ timeline: number; events: StoryEvent[]; chapters: ChapterOption[] }>()
   const [saving, setSaving] = useState(false)
 
   const timeline =
@@ -49,47 +45,8 @@ export function PeriodEditor({ pairLabel, sharedSeriesIds, initial, onSave, onCa
   const calendar = useCalendar(timeline)
   const choosesTimeline = sharedSeriesIds.length > 1
 
-  useEffect(() => {
-    if (!choosesTimeline) return
-    let cancelled = false
-    seriesApi
-      .getAll()
-      .then(({ data }) => !cancelled && setSeriesTitles(Object.fromEntries(data.map((series) => [series.seriesId, series.title]))))
-      .catch(() => undefined)
-    return () => {
-      cancelled = true
-    }
-  }, [choosesTimeline])
-
-  // The events and chapters on the timeline, which bounds can follow.
-  useEffect(() => {
-    if (timeline === undefined) return
-    let cancelled = false
-    Promise.all([eventApi.getAll({ seriesId: timeline, page: 0, size: 100 }), bookApi.getBySeriesId(timeline)])
-      .then(async ([{ data: events }, { data: books }]) => {
-        const sortedBooks = [...books].sort((a, b) => a.orderNumber - b.orderNumber)
-        const chapterLists = await Promise.all(sortedBooks.map((book) => chapterApi.getByBookId(book.id)))
-        if (cancelled) return
-        setLoaded({
-          timeline,
-          // An event dated on another series' timeline can't be followed here.
-          events: events.content.filter((event) => event.timelineSeriesId == null || event.timelineSeriesId === timeline),
-          chapters: sortedBooks.flatMap((book, index) =>
-            [...chapterLists[index].data]
-              .sort((a, b) => a.orderNumber - b.orderNumber)
-              .map((chapter) => ({ ...chapter, bookTitle: book.title })),
-          ),
-        })
-      })
-      .catch(() => {
-        if (!cancelled) setLoaded({ timeline, events: [], chapters: [] })
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [timeline])
-
-  const options = loaded?.timeline === timeline ? loaded : undefined
+  const seriesTitles = useSeriesTitles(choosesTimeline)
+  const options = useTimelineAnchors(timeline)
   const preview = useMemo(() => {
     const resolve = (bound?: BoundRequest) => previewBound(bound, timeline, options?.events ?? [], options?.chapters ?? [])
     const startBound = resolve(start)
