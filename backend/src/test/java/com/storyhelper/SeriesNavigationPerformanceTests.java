@@ -137,12 +137,10 @@ class SeriesNavigationPerformanceTests {
     }
 
     private void clearAllData() {
-        databaseClient.sql("DELETE FROM character_relationships").fetch().rowsUpdated().block();
-        databaseClient.sql("DELETE FROM character_chapters").fetch().rowsUpdated().block();
-        databaseClient.sql("DELETE FROM character_books").fetch().rowsUpdated().block();
+        // Deleting the elements takes their details, places, links and relationships with them.
+        databaseClient.sql("DELETE FROM story_elements").fetch().rowsUpdated().block();
         databaseClient.sql("DELETE FROM chapters").fetch().rowsUpdated().block();
         databaseClient.sql("DELETE FROM books").fetch().rowsUpdated().block();
-        databaseClient.sql("DELETE FROM characters").fetch().rowsUpdated().block();
         databaseClient.sql("DELETE FROM series").fetch().rowsUpdated().block();
     }
 }

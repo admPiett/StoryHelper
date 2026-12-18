@@ -47,7 +47,7 @@ public class EventRelationshipService {
             return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "An event can't be related to itself"));
         }
 
-        return Mono.zip(findActiveOrNotFound(eventId), findActiveOrNotFound(targetId))
+        return Mono.zip(findOrNotFound(eventId), findOrNotFound(targetId))
                 .flatMap(events -> {
                     // Store in the forward direction; symmetric links go from the lower id to the higher.
                     Long source;
@@ -91,7 +91,7 @@ public class EventRelationshipService {
      * relationship in place, to check a change before it is saved.
      */
     public Mono<Timeline> loadTimeline(Event changedEvent, EventRelationship addedRelationship) {
-        return Mono.zip(eventRepository.findAllActive().collectList(), relationshipRepository.findTimelineLinks().collectList())
+        return Mono.zip(eventRepository.findAll().collectList(), relationshipRepository.findTimelineLinks().collectList())
                 .map(loaded -> {
                     List<Timeline.Entry> entries = new ArrayList<>();
                     for (Event event : loaded.getT1()) {
@@ -133,7 +133,6 @@ public class EventRelationshipService {
                             .map(r -> r.getSourceEventId().equals(eventId) ? r.getTargetEventId() : r.getSourceEventId())
                             .collect(Collectors.toCollection(HashSet::new));
                     return eventRepository.findAllById(otherIds)
-                            .filter(event -> !Boolean.TRUE.equals(event.getIsDeleted()))
                             .collectMap(Event::getId, Function.identity())
                             .map(others -> toDetails(eventId, relationships, others));
                 });
@@ -187,8 +186,8 @@ public class EventRelationshipService {
                         .any(Boolean::booleanValue));
     }
 
-    private Mono<Event> findActiveOrNotFound(Long id) {
-        return eventRepository.findActiveById(id)
+    private Mono<Event> findOrNotFound(Long id) {
+        return eventRepository.findById(id)
                 .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found with id: " + id)));
     }
 

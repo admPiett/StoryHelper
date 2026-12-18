@@ -2,7 +2,7 @@ package com.storyhelper.controller;
 
 import com.storyhelper.dto.ChapterLinkRequest;
 import com.storyhelper.dto.ChapterPageResponse;
-import com.storyhelper.repository.StoryLink;
+import com.storyhelper.model.ElementKind;
 import com.storyhelper.service.ChapterPageService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.CrossOrigin;
@@ -55,7 +55,7 @@ public class ChapterPageController {
 
     @DeleteMapping("/characters/{characterId}")
     public Mono<ChapterPageResponse> removeCharacter(@PathVariable Long chapterId, @PathVariable Long characterId) {
-        return pageService.removeLink(chapterId, StoryLink.CHAPTER_CHARACTER, characterId);
+        return pageService.removeLink(chapterId, ElementKind.CHARACTER, characterId);
     }
 
     @PutMapping("/events/{eventId}")
@@ -66,7 +66,7 @@ public class ChapterPageController {
 
     @DeleteMapping("/events/{eventId}")
     public Mono<ChapterPageResponse> removeEvent(@PathVariable Long chapterId, @PathVariable Long eventId) {
-        return pageService.removeLink(chapterId, StoryLink.CHAPTER_EVENT, eventId);
+        return pageService.removeLink(chapterId, ElementKind.EVENT, eventId);
     }
 
     @PutMapping("/locations/{locationId}")
@@ -77,7 +77,7 @@ public class ChapterPageController {
 
     @DeleteMapping("/locations/{locationId}")
     public Mono<ChapterPageResponse> removeLocation(@PathVariable Long chapterId, @PathVariable Long locationId) {
-        return pageService.removeLink(chapterId, StoryLink.CHAPTER_LOCATION, locationId);
+        return pageService.removeLink(chapterId, ElementKind.LOCATION, locationId);
     }
 
     @PutMapping("/objects/{objectId}")
@@ -88,6 +88,6 @@ public class ChapterPageController {
 
     @DeleteMapping("/objects/{objectId}")
     public Mono<ChapterPageResponse> removeObject(@PathVariable Long chapterId, @PathVariable Long objectId) {
-        return pageService.removeLink(chapterId, StoryLink.CHAPTER_OBJECT, objectId);
+        return pageService.removeLink(chapterId, ElementKind.OBJECT, objectId);
     }
 }

@@ -10,7 +10,8 @@ import com.storyhelper.model.Character;
 import com.storyhelper.model.Chapter;
 import com.storyhelper.model.Series;
 import com.storyhelper.repository.BookRepository;
-import com.storyhelper.repository.CharacterChapterRepository;
+import com.storyhelper.repository.StoryLink;
+import com.storyhelper.repository.StoryLinkRepository;
 import com.storyhelper.repository.CharacterRepository;
 import com.storyhelper.repository.SeriesRepository;
 import com.storyhelper.service.BookService;
@@ -59,7 +60,7 @@ class SeriesBookBackendServiceTests {
     private CharacterRepository characterRepository;
 
         @Autowired
-        private CharacterChapterRepository characterChapterRepository;
+        private StoryLinkRepository storyLinkRepository;
 
     @Test
     void createBookRejectsNonContiguousOrder() {
@@ -183,9 +184,9 @@ class SeriesBookBackendServiceTests {
                         .then(chapterService.createChapter(1L, "Association Chapter", "Temp", 3)
                                 .flatMap(chapter -> characterChapterService.associateCharacterToChapter(character.getId(), chapter.getId())
                                         .then(chapterService.deleteChapter(chapter.getId()))
-                                        .then(characterChapterRepository.countByCharacterIdAndChapterId(character.getId(), chapter.getId()))
-                                        .flatMap(count -> {
-                                            if (count > 0) {
+                                        .then(storyLinkRepository.exists(StoryLink.CHAPTER, chapter.getId(), character.getId()))
+                                        .flatMap(linked -> {
+                                            if (linked) {
                                                 return Mono.error(new AssertionError("Character-chapter association still exists after deleting chapter"));
                                             }
                                             return Mono.empty();

@@ -143,7 +143,7 @@ class ObjectTests {
         assertThat(bookPageService.getPage(bookId).block().objects()).extracting(o -> o.name()).containsExactly("Shadowfax");
         expectStatus(bookPageService.removeObject(bookId, id), HttpStatus.CONFLICT, "still in chapter \"Chapter\"");
 
-        chapterPageService.removeLink(chapterId, com.storyhelper.repository.StoryLink.CHAPTER_OBJECT, id).block();
+        chapterPageService.removeLink(chapterId, com.storyhelper.model.ElementKind.OBJECT, id).block();
         assertThat(bookPageService.removeObject(bookId, id).block().objects()).isEmpty();
 
         Long elsewhere = objectService.createObject(request(series(), "Bill the Pony", "ANIMAL")).block().id();

@@ -1,5 +1,6 @@
 package com.storyhelper.dto;
 
+import com.storyhelper.model.ElementKind;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -35,7 +36,6 @@ public class LocationRequest {
         if (type == null) {
             return false;
         }
-        return List.of("Inn", "House", "Building", "Farm", "Town", "City", "Region", "Country", "Island", "Mountain", "Landmass")
-                .contains(type);
+        return ElementKind.LOCATION.types().contains(type);
     }
 }

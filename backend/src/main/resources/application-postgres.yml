@@ -2,15 +2,16 @@
 # Activate with: --spring.profiles.active=postgres
 # or set environment variable: SPRING_PROFILES_ACTIVE=postgres
 #
-# Run postgres/schema.sql once against your database before starting,
-# then optionally run postgres/data.sql for seed data.
+# Start the database with `docker compose up -d db` (from the repository root). Flyway creates the
+# schema on the first start and applies new migrations on later ones; there's no script to run by
+# hand. The sample data isn't loaded.
 #
-# Required environment variables (or override below):
+# Environment variables (the defaults match docker-compose.yml):
 #   DB_HOST     - Postgres host          (default: localhost)
 #   DB_PORT     - Postgres port          (default: 5432)
-#   DB_NAME     - Database name          (default: storyhelper)
-#   DB_USER     - Database username      (default: storyhelper)
-#   DB_PASSWORD - Database password      (default: storyhelper)
+#   DB_NAME     - Database name          (default: mydatabase)
+#   DB_USER     - Database username      (default: myuser)
+#   DB_PASSWORD - Database password      (default: mypassword)
 
 spring:
   r2dbc:
@@ -22,7 +23,15 @@ spring:
       max-size: 10
       max-idle-time: 30m
 
-  # Schema is managed manually for Postgres — disable auto-init
+  # Flyway connects over JDBC to the same database as R2DBC above.
+  flyway:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:mydatabase}
+    user: ${DB_USER:myuser}
+    password: ${DB_PASSWORD:mypassword}
+    locations: classpath:db/migration
+
+  # Only Flyway touches the schema: never run a schema.sql or data.sql, such as a stale copy left in a
+  # build folder from before the migrations.
   sql:
     init:
       mode: never

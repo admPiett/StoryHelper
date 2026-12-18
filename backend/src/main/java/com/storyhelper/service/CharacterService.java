@@ -10,14 +10,15 @@ import com.storyhelper.exception.CrossSeriesAssociationException;
 import com.storyhelper.model.Character;
 import com.storyhelper.model.CharacterMention;
 import com.storyhelper.model.CharacterRelationship;
+import com.storyhelper.model.ElementKind;
 import com.storyhelper.repository.BookRepository;
 import com.storyhelper.repository.ChapterRepository;
 import com.storyhelper.repository.CharacterMentionRepository;
-import com.storyhelper.repository.CharacterBookRepository;
-import com.storyhelper.repository.CharacterChapterRepository;
 import com.storyhelper.repository.CharacterRelationshipRepository;
 import com.storyhelper.repository.CharacterRepository;
 import com.storyhelper.repository.SeriesRepository;
+import com.storyhelper.repository.StoryLink;
+import com.storyhelper.repository.StoryLinkRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -38,8 +39,7 @@ public class CharacterService {
                 private final BookRepository bookRepository;
                 private final ChapterRepository chapterRepository;
                 private final CharacterMentionRepository characterMentionRepository;
-        private final CharacterBookRepository characterBookRepository;
-        private final CharacterChapterRepository characterChapterRepository;
+        private final StoryLinkRepository storyLinkRepository;
                 private final MentionService mentionService;
 
     public Flux<CharacterResponse> getAllCharacters() {
@@ -53,8 +53,8 @@ public class CharacterService {
         }
 
         public Flux<CharacterResponse> getCharactersByBook(Long bookId) {
-                return characterBookRepository.findByBookId(bookId)
-                                .flatMap(link -> characterRepository.findById(link.getCharacterId()))
+                return storyLinkRepository.findByParent(StoryLink.BOOK, bookId, ElementKind.CHARACTER)
+                                .concatMap(link -> characterRepository.findById(link.id()))
                                 .flatMap(this::enrichWithRelationships);
         }
 
@@ -66,7 +66,7 @@ public class CharacterService {
     }
 
     public Flux<CharacterResponse> searchCharacters(String query) {
-        return characterRepository.findByFirstNameContainingIgnoreCaseOrLastNameContainingIgnoreCase(query, query)
+        return characterRepository.search(query)
                 .flatMap(this::enrichWithRelationships);
     }
 

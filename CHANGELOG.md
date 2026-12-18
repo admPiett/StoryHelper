@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-12-17 - Story Elements, phase 1 (Feature 010)
+
+### Changed
+- **Characters, locations, events and objects are now story elements.** Each has a row in a shared `story_elements` table (kind, name, type, description) and a row in its kind's details table. Ids are now unique across kinds. Series, book and chapter links for every kind are in `element_series`, `element_books` and `element_chapters`, and links between kinds (an event's characters and locations, an object's characters) are in `element_links`. The API and the frontend are unchanged.
+- **The same placement rules for every kind**: anything in a chapter is in its book, and anything in a book is in its series. A book can't be removed while one of its chapters still has the element, nor a series while one of its books has it (409).
+  - Adding a character or a location to a chapter now adds it to the chapter's book too.
+  - Adding a location to a book, anywhere, now adds it to the book's series too, checking its name there. Adding a location to a series checks its name too.
+  - The event form now fills in missing books and series instead of refusing them, and the series an event's days are counted on can be one it gets that way.
+  - A character or location can't be taken out of a book while one of the book's chapters still has it.
+  - The 409 names every chapter or book in the way, and says "chapters" or "books" when there's more than one.
+- Deleting an event now deletes it: before, it was hidden. Deleting any element removes its links, places and relationships, and clears mentions of it.
+- A chapter's or book's page now answers 404 when given another kind's id, such as a location's id as a character.
+- **Flyway creates and changes the schema**, on H2 and PostgreSQL alike, from `backend/src/main/resources/db/migration`. The sample data is a repeatable migration loaded on H2 only. `schema.sql`, `data.sql` and the `postgres` folder's schema and data scripts are gone, and so are the unused `start_date`/`end_date` event columns.
+- PostgreSQL setup is now `docker compose up -d db`, then starting the backend with the `postgres` profile.
+
+### Upgrading
+- **Delete your existing database before starting**: the backend refuses a database made before Flyway. Delete `backend/data` for H2, or run `docker compose down -v` for PostgreSQL. Both delete all the data in it.
+
+### Validation
+- Backend: `mvn test` PASS (120 tests, 0 failures), including new tests for kind integrity, the placement rules for every kind, deletes, and the Flyway setup.
+- Started by hand on a new H2 database (schema and sample data created) and a new PostgreSQL 18 database (schema created).
+- Frontend: `tsc` PASS, `vitest` PASS (23 files, 59 tests), `vite build` PASS, ESLint shows only the 5 existing problems.
+
 ## 2026-12-17 - Objects (Feature 009)
 
 ### Added

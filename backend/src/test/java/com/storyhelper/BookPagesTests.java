@@ -6,15 +6,14 @@ import com.storyhelper.dto.DocumentDtos.VersionSummary;
 import com.storyhelper.dto.EventRequest;
 import com.storyhelper.dto.LocationRequest;
 import com.storyhelper.model.Character;
-import com.storyhelper.model.CharacterBook;
 import com.storyhelper.model.DocumentKind;
 import com.storyhelper.model.DocumentOwner;
+import com.storyhelper.model.ElementKind;
 import com.storyhelper.model.Series;
-import com.storyhelper.repository.CharacterBookRepository;
 import com.storyhelper.repository.CharacterRepository;
-import com.storyhelper.repository.EventLink;
-import com.storyhelper.repository.EventLinkRepository;
 import com.storyhelper.repository.SeriesRepository;
+import com.storyhelper.repository.StoryLink;
+import com.storyhelper.repository.StoryLinkRepository;
 import com.storyhelper.service.BookPageService;
 import com.storyhelper.service.BookService;
 import com.storyhelper.service.ChapterPageService;
@@ -49,8 +48,7 @@ class BookPagesTests {
     @Autowired private LocationService locationService;
     @Autowired private SeriesRepository seriesRepository;
     @Autowired private CharacterRepository characterRepository;
-    @Autowired private CharacterBookRepository characterBookRepository;
-    @Autowired private EventLinkRepository eventLinkRepository;
+    @Autowired private StoryLinkRepository storyLinkRepository;
 
     @Test
     void thePageShowsTheBookInItsSeriesWithItsChapters() {
@@ -111,12 +109,12 @@ class BookPagesTests {
 
         BookPageResponse page = pageService.saveEvent(f.bookId, eventId, new ChapterLinkRequest("OCCURS", true, null)).block();
         assertThat(page.events()).extracting(e -> e.id(), e -> e.important()).containsExactly(tuple(eventId, true));
-        assertThat(eventLinkRepository.findTargetIds(EventLink.SERIES, eventId).collectList().block()).containsExactly(f.seriesId);
+        assertThat(eventService.getEventDetail(eventId).block().getAssociatedSeries()).extracting(s -> s.getId()).containsExactly(f.seriesId);
 
         chapterPageService.saveEvent(f.chapterId, eventId, new ChapterLinkRequest(null, null, null)).block();
         expectStatus(pageService.removeEvent(f.bookId, eventId), HttpStatus.CONFLICT, "Many Meetings");
 
-        chapterPageService.removeLink(f.chapterId, com.storyhelper.repository.StoryLink.CHAPTER_EVENT, eventId).block();
+        chapterPageService.removeLink(f.chapterId, ElementKind.EVENT, eventId).block();
         assertThat(pageService.removeEvent(f.bookId, eventId).block().events()).isEmpty();
     }
 
@@ -185,7 +183,7 @@ class BookPagesTests {
         Long bookId = bookService.createBook(seriesId, "The Fellowship of the Ring", null, 1).block().getId();
         Long chapterId = chapterService.createChapter(bookId, "Many Meetings", null, 1).block().getId();
         Long characterId = character(seriesId, "Mr.", "Frodo");
-        characterBookRepository.save(new CharacterBook(null, characterId, bookId, now)).block();
+        storyLinkRepository.insert(StoryLink.BOOK, bookId, characterId, ElementKind.CHARACTER.defaultRole()).block();
         return new Fixture(seriesId, bookId, chapterId, characterId);
     }
 

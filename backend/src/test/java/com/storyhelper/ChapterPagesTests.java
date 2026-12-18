@@ -7,21 +7,20 @@ import com.storyhelper.dto.EventRequest;
 import com.storyhelper.model.Book;
 import com.storyhelper.model.DocumentKind;
 import com.storyhelper.model.DocumentOwner;
+import com.storyhelper.model.ElementKind;
 import com.storyhelper.model.Character;
 import com.storyhelper.model.Location;
 import com.storyhelper.model.Series;
 import com.storyhelper.repository.BookRepository;
-import com.storyhelper.repository.StoryLink;
 import com.storyhelper.repository.DocumentStore;
 import com.storyhelper.repository.CharacterRepository;
-import com.storyhelper.repository.EventLink;
-import com.storyhelper.repository.EventLinkRepository;
 import com.storyhelper.repository.LocationRepository;
 import com.storyhelper.repository.SeriesRepository;
 import com.storyhelper.service.StoryDocumentService;
 import com.storyhelper.service.ChapterPageService;
 import com.storyhelper.service.ChapterService;
 import com.storyhelper.service.EventService;
+import com.storyhelper.service.LocationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -48,7 +47,7 @@ class ChapterPagesTests {
     @Autowired private BookRepository bookRepository;
     @Autowired private CharacterRepository characterRepository;
     @Autowired private LocationRepository locationRepository;
-    @Autowired private EventLinkRepository eventLinkRepository;
+    @Autowired private LocationService locationService;
     @Autowired private DocumentStore documentStore;
 
     // --- Overview ---
@@ -98,7 +97,7 @@ class ChapterPagesTests {
         assertThat(page.characters()).hasSize(2);
         assertThat(page.characters().get(1).role()).isEqualTo("MENTIONED");
 
-        page = pageService.removeLink(f.chapterId, StoryLink.CHAPTER_CHARACTER, sam).block();
+        page = pageService.removeLink(f.chapterId, ElementKind.CHARACTER, sam).block();
         assertThat(page.characters()).extracting(c -> c.id()).containsExactly(f.characterId);
     }
 
@@ -114,7 +113,7 @@ class ChapterPagesTests {
                 HttpStatus.BAD_REQUEST, "different series");
         expectStatus(pageService.saveCharacter(f.chapterId, Long.MAX_VALUE, new ChapterLinkRequest(null, null, null)),
                 HttpStatus.NOT_FOUND, "Character not found");
-        expectStatus(pageService.removeLink(f.chapterId, StoryLink.CHAPTER_CHARACTER, f.characterId),
+        expectStatus(pageService.removeLink(f.chapterId, ElementKind.CHARACTER, f.characterId),
                 HttpStatus.NOT_FOUND, "isn't linked");
     }
 
@@ -128,8 +127,8 @@ class ChapterPagesTests {
                 new ChapterLinkRequest("FLASHBACK", true, "Remembered by Frodo")).block();
         assertThat(page.events()).extracting(e -> e.id(), e -> e.role(), e -> e.important(), e -> e.notes())
                 .containsExactly(tuple(eventId, "FLASHBACK", true, "Remembered by Frodo"));
-        assertThat(eventLinkRepository.findTargetIds(EventLink.SERIES, eventId).collectList().block()).containsExactly(f.seriesId);
-        assertThat(eventLinkRepository.findTargetIds(EventLink.BOOK, eventId).collectList().block()).containsExactly(f.bookId);
+        assertThat(eventService.getEventDetail(eventId).block().getAssociatedSeries()).extracting(s -> s.getId()).containsExactly(f.seriesId);
+        assertThat(eventService.getEventDetail(eventId).block().getAssociatedBooks()).extracting(b -> b.getId()).containsExactly(f.bookId);
 
         // Editing the event elsewhere keeps the chapter link's details.
         eventService.updateEvent(eventId, EventRequest.builder().name("Breaking of the Fellowship").type("Ending")
@@ -150,9 +149,7 @@ class ChapterPagesTests {
         assertThat(page.locations()).extracting(l -> l.id(), l -> l.role(), l -> l.important())
                 .containsExactly(tuple(f.locationId, "MAIN_SETTING", true));
 
-        Location gone = locationRepository.findById(f.locationId).block();
-        gone.setIsDeleted(true);
-        locationRepository.save(gone).block();
+        locationService.deleteLocation(f.locationId).block();
         assertThat(pageService.getPage(f.chapterId).block().locations()).isEmpty();
         expectStatus(pageService.saveLocation(f.chapterId, f.locationId, new ChapterLinkRequest(null, null, null)),
                 HttpStatus.NOT_FOUND, "Location not found");
@@ -251,7 +248,7 @@ class ChapterPagesTests {
         Long chapterId = chapterService.createChapter(bookId, "Many Meetings", null, 1).block().getId();
         Long characterId = character(seriesId, "Mr.", "Frodo");
         Long locationId = locationRepository.save(Location.builder()
-                .name("Rivendell " + UUID.randomUUID()).type("Town").isDeleted(false)
+                .name("Rivendell " + UUID.randomUUID()).type("Town")
                 .createdAt(now).updatedAt(now).build()).block().getId();
         return new Fixture(seriesId, bookId, chapterId, characterId, locationId);
     }

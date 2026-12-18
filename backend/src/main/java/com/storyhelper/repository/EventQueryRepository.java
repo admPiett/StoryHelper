@@ -1,7 +1,6 @@
 package com.storyhelper.repository;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
 import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Repository;
 import reactor.core.publisher.Flux;
@@ -17,7 +16,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class EventQueryRepository {
 
-    private final R2dbcEntityTemplate template;
+    private final DatabaseClient db;
 
     public record Filter(Long seriesId, Long bookId, Long chapterId, Long characterId, Long locationId,
                          String type, String search) {
@@ -25,14 +24,15 @@ public class EventQueryRepository {
 
     /** Ids of the events matching the filter, in no particular order: the service sorts them by timeline. */
     public Flux<Long> findIds(Filter filter) {
-        StringBuilder where = new StringBuilder("e.is_deleted = FALSE");
+        StringBuilder where = new StringBuilder("1 = 1");
         Map<String, Object> params = new LinkedHashMap<>();
 
-        addLinkFilter(where, params, EventLink.SERIES, filter.seriesId());
-        addLinkFilter(where, params, EventLink.BOOK, filter.bookId());
-        addLinkFilter(where, params, EventLink.CHAPTER, filter.chapterId());
-        addLinkFilter(where, params, EventLink.CHARACTER, filter.characterId());
-        addLinkFilter(where, params, EventLink.LOCATION, filter.locationId());
+        addFilter(where, params, "seriesId", "SELECT element_id FROM element_series WHERE series_id", filter.seriesId());
+        addFilter(where, params, "bookId", "SELECT element_id FROM element_books WHERE book_id", filter.bookId());
+        addFilter(where, params, "chapterId", "SELECT element_id FROM element_chapters WHERE chapter_id", filter.chapterId());
+        // Events are always the source of their links to characters and locations.
+        addFilter(where, params, "characterId", "SELECT source_id FROM element_links WHERE target_id", filter.characterId());
+        addFilter(where, params, "locationId", "SELECT source_id FROM element_links WHERE target_id", filter.locationId());
 
         if (filter.type() != null && !filter.type().isBlank()) {
             where.append(" AND e.type = :type");
@@ -43,25 +43,19 @@ public class EventQueryRepository {
             params.put("search", "%" + filter.search().trim().toLowerCase(Locale.ROOT) + "%");
         }
 
-        return bindAll(template.getDatabaseClient().sql("SELECT e.id AS id FROM events e WHERE " + where), params)
-                .map(row -> row.get("id", Long.class))
-                .all();
-    }
-
-    private static void addLinkFilter(StringBuilder where, Map<String, Object> params, EventLink link, Long id) {
-        if (id == null) {
-            return;
-        }
-        String param = link.name().toLowerCase(Locale.ROOT) + "Id";
-        where.append(" AND e.id IN (SELECT event_id FROM ").append(link.table())
-                .append(" WHERE ").append(link.column()).append(" = :").append(param).append(")");
-        params.put(param, id);
-    }
-
-    private static DatabaseClient.GenericExecuteSpec bindAll(DatabaseClient.GenericExecuteSpec spec, Map<String, Object> params) {
+        DatabaseClient.GenericExecuteSpec spec = db.sql("SELECT e.id AS id FROM story_elements e"
+                + " JOIN events v ON v.element_id = e.id WHERE " + where);
         for (Map.Entry<String, Object> entry : params.entrySet()) {
             spec = spec.bind(entry.getKey(), entry.getValue());
         }
-        return spec;
+        return spec.map(row -> row.get("id", Long.class)).all();
+    }
+
+    private static void addFilter(StringBuilder where, Map<String, Object> params, String param, String subquery, Long id) {
+        if (id == null) {
+            return;
+        }
+        where.append(" AND e.id IN (").append(subquery).append(" = :").append(param).append(")");
+        params.put(param, id);
     }
 }

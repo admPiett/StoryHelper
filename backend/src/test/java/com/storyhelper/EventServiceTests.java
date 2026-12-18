@@ -101,19 +101,33 @@ class EventServiceTests {
     // --- Story hierarchy ---
 
     @Test
-    void aBookNeedsItsSeriesLinked() {
+    void aBookBringsItsSeries() {
         Fixture f = fixture();
-        expectStatus(eventService.createEvent(request("Orphan book", "Misc", "2000-01-01", null)
-                        .bookIds(List.of(f.bookId)).build()),
-                HttpStatus.BAD_REQUEST, "can only be linked if its series is linked too");
+        EventDetailResponse event = eventService.createEvent(request("Book only", "Misc", null, null)
+                .bookIds(List.of(f.bookId)).build()).block();
+
+        assertThat(event.getAssociatedSeries()).extracting(LinkSummary::getId).containsExactly(f.seriesId);
+        assertThat(event.getAssociatedBooks()).extracting(LinkSummary::getId).containsExactly(f.bookId);
     }
 
     @Test
-    void aChapterNeedsItsBookLinked() {
+    void aChapterBringsItsBookAndSeries() {
         Fixture f = fixture();
-        expectStatus(eventService.createEvent(request("Orphan chapter", "Misc", "2000-01-01", null)
-                        .seriesIds(List.of(f.seriesId)).chapterIds(List.of(f.chapterId)).build()),
-                HttpStatus.BAD_REQUEST, "can only be linked if its book is linked too");
+        EventDetailResponse event = eventService.createEvent(request("Chapter only", "Misc", null, null)
+                .chapterIds(List.of(f.chapterId)).build()).block();
+
+        assertThat(event.getAssociatedSeries()).extracting(LinkSummary::getId).containsExactly(f.seriesId);
+        assertThat(event.getAssociatedBooks()).extracting(LinkSummary::getId).containsExactly(f.bookId);
+        assertThat(event.getAssociatedChapters()).extracting(LinkSummary::getId).containsExactly(f.chapterId);
+    }
+
+    @Test
+    void aDatedEventsTimelineCanBeASeriesItGetsFromItsChapter() {
+        Fixture f = fixture();
+        EventDetailResponse event = eventService.createEvent(EventRequest.builder().name("Dated chapter only").type("Misc")
+                .startDay(day("2000-01-01")).chapterIds(List.of(f.chapterId)).build()).block();
+
+        assertThat(event.getTimelineSeriesId()).isEqualTo(f.seriesId);
     }
 
     @Test
@@ -305,7 +319,7 @@ class EventServiceTests {
     // --- Delete ---
 
     @Test
-    void deletingHidesTheEventAndRemovesItsRelationshipsButNotTheRelatedEvents() {
+    void deletingTheEventRemovesItsRelationshipsButNotTheRelatedEvents() {
         Fixture f = fixture();
         Long war = create(request("War " + UUID.randomUUID(), "War", "3018-01-01", null).seriesIds(List.of(f.seriesId)).build());
         Long battle = create(request("Battle", "Battle", "3019-03-03", null).seriesIds(List.of(f.seriesId)).build());
@@ -353,7 +367,7 @@ class EventServiceTests {
                 .seriesId(seriesId).title("King").firstName("Théoden").build()).block().getId();
 
         Long locationId = locationRepository.save(Location.builder()
-                .name("Hornburg " + UUID.randomUUID()).type("Building").isDeleted(false)
+                .name("Hornburg " + UUID.randomUUID()).type("Building")
                 .createdAt(now).updatedAt(now).build()).block().getId();
 
         return new Fixture(seriesId, bookId, chapterId, characterId, locationId);

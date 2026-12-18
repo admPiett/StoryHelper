@@ -8,19 +8,22 @@ import com.storyhelper.dto.PaginatedResponse;
 import com.storyhelper.model.Book;
 import com.storyhelper.model.Chapter;
 import com.storyhelper.model.Character;
+import com.storyhelper.model.ElementKind;
+import com.storyhelper.model.ElementLinkType;
 import com.storyhelper.model.Event;
 import com.storyhelper.model.Location;
 import com.storyhelper.model.Series;
 import com.storyhelper.repository.BookRepository;
 import com.storyhelper.repository.ChapterRepository;
 import com.storyhelper.repository.CharacterRepository;
-import com.storyhelper.repository.EventLink;
-import com.storyhelper.repository.EventLinkRepository;
+import com.storyhelper.repository.ElementLinkRepository;
+import com.storyhelper.repository.ElementSeriesRepository;
 import com.storyhelper.repository.EventQueryRepository;
-import com.storyhelper.repository.EventRelationshipRepository;
 import com.storyhelper.repository.EventRepository;
 import com.storyhelper.repository.LocationRepository;
 import com.storyhelper.repository.SeriesRepository;
+import com.storyhelper.repository.StoryLink;
+import com.storyhelper.repository.StoryLinkRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -43,8 +46,8 @@ import java.util.stream.Collectors;
 
 /**
  * Events: CRUD, filtered listing in timeline order, and links to series, books, chapters, characters and locations.
- * Links follow the story hierarchy: a linked book's series and a linked chapter's book must be linked too.
- * Relationships between events live in {@link EventRelationshipService}.
+ * Series, books and chapters follow {@link ElementPlacementService}'s rules: a linked chapter's book and a linked
+ * book's series are linked too. Relationships between events live in {@link EventRelationshipService}.
  */
 @Service
 @RequiredArgsConstructor
@@ -52,9 +55,11 @@ public class EventService {
 
     private final EventRepository eventRepository;
     private final EventQueryRepository eventQueryRepository;
-    private final EventLinkRepository eventLinkRepository;
-    private final EventRelationshipRepository eventRelationshipRepository;
     private final EventRelationshipService eventRelationshipService;
+    private final ElementPlacementService placement;
+    private final ElementLinkService elementLinks;
+    private final ElementSeriesRepository seriesLinks;
+    private final StoryLinkRepository storyLinks;
     private final SeriesRepository seriesRepository;
     private final BookRepository bookRepository;
     private final ChapterRepository chapterRepository;
@@ -111,94 +116,83 @@ public class EventService {
     }
 
     public Mono<EventDetailResponse> getEventDetail(Long id) {
-        return findActiveOrNotFound(id).flatMap(this::toDetail);
+        return findOrNotFound(id).flatMap(this::toDetail);
     }
 
     @Transactional
     public Mono<EventDetailResponse> createEvent(EventRequest request) {
         Links links = Links.of(request);
-        return validateFields(request, links)
+        return validateFields(request)
                 .then(validateLinks(links))
-                .then(Mono.defer(() -> {
-                    LocalDateTime now = LocalDateTime.now();
-                    Event event = Event.builder().isDeleted(false).createdAt(now).build();
-                    return eventRepository.save(applyFields(event, request, links, now));
-                }))
-                .flatMap(saved -> saveLinks(saved.getId(), links).thenReturn(saved))
+                .then(placement.resolve(ElementKind.EVENT, null, links.seriesIds(), links.bookIds(), links.chapterIds()))
+                .flatMap(target -> Mono.defer(() -> eventRepository.save(applyFields(new Event(), request, target.seriesIds())))
+                        .flatMap(saved -> placement.apply(ElementKind.EVENT, saved.getId(), target)
+                                .then(saveLinks(saved.getId(), links))
+                                .thenReturn(saved)))
                 .flatMap(this::toDetail);
     }
 
     @Transactional
     public Mono<EventDetailResponse> updateEvent(Long id, EventRequest request) {
         Links links = Links.of(request);
-        return findActiveOrNotFound(id)
-                .flatMap(existing -> validateFields(request, links)
+        return findOrNotFound(id)
+                .flatMap(existing -> validateFields(request)
                         .then(validateLinks(links))
-                        .then(Mono.defer(() -> {
-                            Event changed = applyFields(existing, request, links, LocalDateTime.now());
-                            // New dates must still agree with the event's Before/After relationships.
-                            return eventRelationshipService.requireConsistentTimeline(changed, null)
-                                    .then(Mono.defer(() -> eventRepository.save(changed)));
-                        })))
-                .flatMap(saved -> saveLinks(saved.getId(), links).thenReturn(saved))
+                        .then(placement.resolve(ElementKind.EVENT, id, links.seriesIds(), links.bookIds(), links.chapterIds()))
+                        .flatMap(target -> Mono.defer(() -> {
+                                    Event changed = applyFields(existing, request, target.seriesIds());
+                                    // New dates must still agree with the event's Before/After relationships.
+                                    return eventRelationshipService.requireConsistentTimeline(changed, null)
+                                            .then(Mono.defer(() -> eventRepository.save(changed)));
+                                })
+                                .flatMap(saved -> placement.apply(ElementKind.EVENT, id, target)
+                                        .then(saveLinks(id, links))
+                                        .thenReturn(saved))))
                 .flatMap(this::toDetail);
     }
 
-    /**
-     * Soft-delete: the event is kept but hidden, and its links and relationships are removed.
-     * Related events stay as they are.
-     */
+    /** Deletes the event; the database removes its links and relationships. Related events stay as they are. */
     @Transactional
     public Mono<Void> deleteEvent(Long id) {
-        return findActiveOrNotFound(id)
-                .flatMap(event -> eventLinkRepository.deleteAll(id)
-                        .then(eventRelationshipRepository.deleteByEventId(id))
-                        .then(Mono.defer(() -> {
-                            LocalDateTime now = LocalDateTime.now();
-                            event.setIsDeleted(true);
-                            event.setDeletedAt(now);
-                            event.setUpdatedAt(now);
-                            return eventRepository.save(event);
-                        })))
-                .then();
+        return findOrNotFound(id).flatMap(event -> eventRepository.deleteById(id));
     }
 
     // --- Validation ---
 
-    private Mono<Void> validateFields(EventRequest request, Links links) {
+    private Mono<Void> validateFields(EventRequest request) {
         if (request.getName() == null || request.getName().isBlank()) {
             return badRequest("Name is required");
         }
-        if (request.getType() == null || !Event.TYPES.contains(request.getType())) {
-            return badRequest("Type must be one of: " + String.join(", ", Event.TYPES));
+        List<String> types = ElementKind.EVENT.types();
+        if (request.getType() == null || !types.contains(request.getType())) {
+            return badRequest("Type must be one of: " + String.join(", ", types));
         }
-        return Mono.fromRunnable(() -> {
-            StoryDayService.requireDays(request.getStartDay(), request.getEndDay(), false);
-            timelineSeries(request, links);
-        });
+        return Mono.fromRunnable(() -> StoryDayService.requireDays(request.getStartDay(), request.getEndDay(), false));
     }
 
     /**
-     * The series whose timeline the event's days are on. Dated events need one of their linked series;
-     * with exactly one linked, it's used without being named.
+     * The series whose timeline the event's days are on, from the series it's in once its books' and
+     * chapters' series are added. Dated events need one of them; with exactly one, it's used without
+     * being named. Throws 400 (call inside Mono.defer).
      */
-    private static Long timelineSeries(EventRequest request, Links links) {
+    private static Long timelineSeries(EventRequest request, Set<Long> seriesIds) {
         Long requested = request.getTimelineSeriesId();
         boolean dated = request.getStartDay() != null || request.getEndDay() != null;
-        if (requested != null && links.seriesIds().contains(requested)) {
+        if (requested != null && seriesIds.contains(requested)) {
             return requested;
         }
+        Long only = seriesIds.size() == 1 ? seriesIds.iterator().next() : null;
         if (!dated) {
-            return links.seriesIds().size() == 1 ? links.seriesIds().get(0) : null;
+            return only;
         }
         if (requested != null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "The days must be on the timeline of a series the event is linked to");
         }
-        if (links.seriesIds().size() == 1) {
-            return links.seriesIds().get(0);
+        if (only != null) {
+            return only;
         }
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, links.seriesIds().isEmpty()
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, seriesIds.isEmpty()
                 ? "Link the event to a series before giving it days: they're counted on a series' timeline"
                 : "Choose which series' timeline the days are on");
     }
@@ -206,31 +200,14 @@ public class EventService {
     private Mono<Void> validateLinks(Links links) {
         Mono<Void> series = requireAll(seriesRepository.findAllById(links.seriesIds()), Series::getId,
                 links.seriesIds(), "Series").then();
-
-        Mono<Void> books = requireAll(bookRepository.findAllById(links.bookIds()), Book::getId, links.bookIds(), "Book")
-                .flatMap(found -> found.stream()
-                        .filter(book -> !links.seriesIds().contains(book.getSeriesId()))
-                        .findFirst()
-                        .<Mono<Void>>map(book -> badRequest(
-                                "Book \"" + book.getTitle() + "\" can only be linked if its series is linked too"))
-                        .orElse(Mono.empty()));
-
+        Mono<Void> books = requireAll(bookRepository.findAllById(links.bookIds()), Book::getId,
+                links.bookIds(), "Book").then();
         Mono<Void> chapters = requireAll(chapterRepository.findAllById(links.chapterIds()), Chapter::getId,
-                links.chapterIds(), "Chapter")
-                .flatMap(found -> found.stream()
-                        .filter(chapter -> !links.bookIds().contains(chapter.getBookId()))
-                        .findFirst()
-                        .<Mono<Void>>map(chapter -> badRequest(
-                                "Chapter \"" + chapter.getTitle() + "\" can only be linked if its book is linked too"))
-                        .orElse(Mono.empty()));
-
+                links.chapterIds(), "Chapter").then();
         Mono<Void> characters = requireAll(characterRepository.findAllById(links.characterIds()), Character::getId,
                 links.characterIds(), "Character").then();
-
-        Mono<Void> locations = requireAll(
-                locationRepository.findAllById(links.locationIds()).filter(location -> !Boolean.TRUE.equals(location.getIsDeleted())),
-                Location::getId, links.locationIds(), "Location").then();
-
+        Mono<Void> locations = requireAll(locationRepository.findAllById(links.locationIds()), Location::getId,
+                links.locationIds(), "Location").then();
         return series.then(books).then(chapters).then(characters).then(locations);
     }
 
@@ -252,28 +229,27 @@ public class EventService {
 
     // --- Persistence helpers ---
 
-    private Event applyFields(Event event, EventRequest request, Links links, LocalDateTime now) {
+    private static Event applyFields(Event event, EventRequest request, Set<Long> seriesIds) {
         event.setName(request.getName().trim());
         event.setDescription(request.getDescription() == null || request.getDescription().isBlank()
                 ? null : request.getDescription().trim());
         event.setStartDay(request.getStartDay());
         event.setEndDay(request.getEndDay());
-        event.setTimelineSeriesId(timelineSeries(request, links));
+        event.setTimelineSeriesId(timelineSeries(request, seriesIds));
         event.setType(request.getType());
-        event.setUpdatedAt(now);
+        event.setUpdatedAt(LocalDateTime.now());
         return event;
     }
 
     private Mono<Void> saveLinks(Long eventId, Links links) {
-        return eventLinkRepository.replace(EventLink.SERIES, eventId, links.seriesIds())
-                .then(eventLinkRepository.replace(EventLink.BOOK, eventId, links.bookIds()))
-                .then(eventLinkRepository.replace(EventLink.CHAPTER, eventId, links.chapterIds()))
-                .then(eventLinkRepository.replace(EventLink.CHARACTER, eventId, links.characterIds()))
-                .then(eventLinkRepository.replace(EventLink.LOCATION, eventId, links.locationIds()));
+        return elementLinks.replace(ElementLinkType.EVENT_CHARACTER, eventId,
+                        ElementLinkService.plain(ElementLinkType.EVENT_CHARACTER, links.characterIds()))
+                .then(elementLinks.replace(ElementLinkType.EVENT_LOCATION, eventId,
+                        ElementLinkService.plain(ElementLinkType.EVENT_LOCATION, links.locationIds())));
     }
 
-    private Mono<Event> findActiveOrNotFound(Long id) {
-        return eventRepository.findActiveById(id)
+    private Mono<Event> findOrNotFound(Long id) {
+        return eventRepository.findById(id)
                 .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "Event not found with id: " + id)));
     }
 
@@ -283,11 +259,11 @@ public class EventService {
     private Mono<List<EventResponse>> toResponses(List<Event> events) {
         List<Long> ids = events.stream().map(Event::getId).toList();
         return Mono.zip(
-                eventLinkRepository.findTargetIds(EventLink.SERIES, ids),
-                eventLinkRepository.findTargetIds(EventLink.BOOK, ids),
-                eventLinkRepository.findTargetIds(EventLink.CHAPTER, ids),
-                eventLinkRepository.findTargetIds(EventLink.CHARACTER, ids),
-                eventLinkRepository.findTargetIds(EventLink.LOCATION, ids)
+                seriesLinks.findSeriesIds(ids),
+                storyLinks.findParentIds(StoryLink.BOOK, ids),
+                storyLinks.findParentIds(StoryLink.CHAPTER, ids),
+                elementLinks.targetIds(ElementLinkType.EVENT_CHARACTER, ids),
+                elementLinks.targetIds(ElementLinkType.EVENT_LOCATION, ids)
         ).map(links -> events.stream()
                 .map(event -> EventResponse.builder()
                         .id(event.getId())
@@ -315,16 +291,18 @@ public class EventService {
     private Mono<EventDetailResponse> toDetail(Event event) {
         Long id = event.getId();
 
-        Mono<List<LinkSummary>> series = linked(EventLink.SERIES, id, seriesRepository::findAllById,
+        Mono<List<LinkSummary>> series = linked(seriesLinks.findSeriesIds(id), seriesRepository::findAllById,
                 s -> summary(s.getId(), s.getTitle(), null));
-        Mono<List<LinkSummary>> books = linked(EventLink.BOOK, id, bookRepository::findAllById,
+        Mono<List<LinkSummary>> books = linked(storyLinks.findParentIds(StoryLink.BOOK, id), bookRepository::findAllById,
                 b -> summary(b.getId(), b.getTitle(), b.getSeriesId()));
-        Mono<List<LinkSummary>> chapters = linked(EventLink.CHAPTER, id, chapterRepository::findAllById,
+        Mono<List<LinkSummary>> chapters = linked(storyLinks.findParentIds(StoryLink.CHAPTER, id), chapterRepository::findAllById,
                 c -> summary(c.getId(), c.getTitle(), c.getBookId()));
-        Mono<List<LinkSummary>> characters = linked(EventLink.CHARACTER, id, characterRepository::findAllById,
-                c -> summary(c.getId(), CharacterNames.displayName(c), null));
-        Mono<List<LinkSummary>> locations = linked(EventLink.LOCATION, id, locationRepository::findAllById,
-                l -> summary(l.getId(), l.getName(), null));
+        Mono<List<LinkSummary>> characters = linked(
+                elementLinks.targets(ElementLinkType.EVENT_CHARACTER, id).map(ElementLinkRepository.Row::id),
+                characterRepository::findAllById, c -> summary(c.getId(), CharacterNames.displayName(c), null));
+        Mono<List<LinkSummary>> locations = linked(
+                elementLinks.targets(ElementLinkType.EVENT_LOCATION, id).map(ElementLinkRepository.Row::id),
+                locationRepository::findAllById, l -> summary(l.getId(), l.getName(), null));
 
         return Mono.zip(series, books, chapters, characters, locations, eventRelationshipService.getRelationships(id))
                 .map(t -> EventDetailResponse.builder()
@@ -343,15 +321,15 @@ public class EventService {
                         .relationships(t.getT6())
                         .createdAt(event.getCreatedAt())
                         .updatedAt(event.getUpdatedAt())
-                        .isDeleted(Boolean.TRUE.equals(event.getIsDeleted()))
+                        // Events are deleted outright now; the field stays until the frontend stops reading it.
+                        .isDeleted(false)
                         .build());
     }
 
     /** Linked records of one kind, loaded in a single query and sorted by title. */
-    private <T> Mono<List<LinkSummary>> linked(EventLink link, Long eventId,
-                                               Function<Collection<Long>, Flux<T>> loader,
+    private <T> Mono<List<LinkSummary>> linked(Flux<Long> linkedIds, Function<Collection<Long>, Flux<T>> loader,
                                                Function<T, LinkSummary> toSummary) {
-        return eventLinkRepository.findTargetIds(link, eventId).collectList()
+        return linkedIds.collectList()
                 .flatMap(ids -> ids.isEmpty()
                         ? Mono.just(List.<LinkSummary>of())
                         : loader.apply(new HashSet<>(ids)).map(toSummary)

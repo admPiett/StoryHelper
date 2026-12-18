@@ -15,17 +15,12 @@ import com.storyhelper.model.Book;
 import com.storyhelper.model.Chapter;
 import com.storyhelper.model.DocumentKind;
 import com.storyhelper.model.DocumentOwner;
+import com.storyhelper.model.ElementKind;
 import com.storyhelper.model.Series;
 import com.storyhelper.repository.BookRepository;
 import com.storyhelper.repository.ChapterRepository;
-import com.storyhelper.repository.CharacterRepository;
-import com.storyhelper.repository.EventLinkRepository;
-import com.storyhelper.repository.EventRepository;
-import com.storyhelper.repository.LocationRepository;
 import com.storyhelper.repository.SeriesRepository;
 import com.storyhelper.repository.StoryLink;
-import com.storyhelper.repository.StoryLinkRepository;
-import com.storyhelper.repository.StoryObjectRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -35,13 +30,12 @@ import reactor.core.publisher.Mono;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
  * The chapter pages: the chapter in its book, and how characters, events, locations and objects feature in it.
- * Linking an event to a chapter also links it to the chapter's book and series, as event links require.
+ * Linking anything to a chapter also links it to the chapter's book and series (see {@link ElementPlacementService}).
  */
 @Service
 @RequiredArgsConstructor
@@ -50,12 +44,6 @@ public class ChapterPageService {
     private final ChapterRepository chapterRepository;
     private final BookRepository bookRepository;
     private final SeriesRepository seriesRepository;
-    private final CharacterRepository characterRepository;
-    private final EventRepository eventRepository;
-    private final LocationRepository locationRepository;
-    private final StoryObjectRepository objectRepository;
-    private final StoryLinkRepository linkRepository;
-    private final EventLinkRepository eventLinkRepository;
     private final StoryLinkService linkService;
     private final StoryDocumentService documentService;
     private final StoryDayService storyDayService;
@@ -66,10 +54,10 @@ public class ChapterPageService {
                         seriesRepository.findById(book.getSeriesId()),
                         chapterRepository.findByBookIdOrderByOrderNumber(book.getId()).collectList(),
                         Mono.zip(
-                                linkService.characters(StoryLink.CHAPTER_CHARACTER, chapterId),
-                                linkService.events(StoryLink.CHAPTER_EVENT, chapterId),
-                                linkService.locations(StoryLink.CHAPTER_LOCATION, chapterId),
-                                linkService.objects(StoryLink.CHAPTER_OBJECT, chapterId))
+                                linkService.characters(StoryLink.CHAPTER, chapterId),
+                                linkService.events(StoryLink.CHAPTER, chapterId),
+                                linkService.locations(StoryLink.CHAPTER, chapterId),
+                                linkService.objects(StoryLink.CHAPTER, chapterId))
                                 .map(l -> new Links(l.getT1(), l.getT2(), l.getT3(), l.getT4())),
                         documentService.summary(DocumentOwner.CHAPTER, chapterId, DocumentKind.OUTLINE),
                         documentService.summary(DocumentOwner.CHAPTER, chapterId, DocumentKind.TEXT),
@@ -88,84 +76,40 @@ public class ChapterPageService {
     }
 
     // --- Links ---
+    // Each is for one kind: another kind's id is 404, as if there were no such element.
 
+    /** The character must be in the chapter's series; it joins the chapter's book too. */
     @Transactional
     public Mono<ChapterPageResponse> saveCharacter(Long chapterId, Long characterId, ChapterLinkRequest request) {
-        return Mono.defer(() -> {
-            StoryLinkService.Details details = StoryLinkService.details(StoryLink.CHAPTER_CHARACTER, request);
-            return findChapter(chapterId)
-                    .flatMap(chapter -> Mono.zip(
-                            bookRepository.findById(chapter.getBookId()),
-                            characterRepository.findById(characterId).switchIfEmpty(notFound("Character", characterId))))
-                    .flatMap(t -> Objects.equals(t.getT1().getSeriesId(), t.getT2().getSeriesId())
-                            ? Mono.<Void>empty()
-                            : badRequest("\"" + CharacterNames.displayName(t.getT2()) + "\" belongs to a different series"))
-                    .then(Mono.defer(() -> linkService.save(StoryLink.CHAPTER_CHARACTER, chapterId, characterId, details)))
-                    .then(Mono.defer(() -> getPage(chapterId)));
-        });
+        return save(ElementKind.CHARACTER, chapterId, characterId, request);
     }
 
+    /** The event joins the chapter's book and series too. */
     @Transactional
     public Mono<ChapterPageResponse> saveEvent(Long chapterId, Long eventId, ChapterLinkRequest request) {
-        return Mono.defer(() -> {
-            StoryLinkService.Details details = StoryLinkService.details(StoryLink.CHAPTER_EVENT, request);
-            return findChapter(chapterId)
-                    .flatMap(chapter -> Mono.zip(
-                            bookRepository.findById(chapter.getBookId()),
-                            eventRepository.findActiveById(eventId).switchIfEmpty(notFound("Event", eventId))))
-                    .flatMap(t -> {
-                        Book book = t.getT1();
-                        // An event's chapter link needs its book and series links too.
-                        return eventLinkRepository.addIfMissing(com.storyhelper.repository.EventLink.SERIES, eventId, book.getSeriesId())
-                                .then(eventLinkRepository.addIfMissing(com.storyhelper.repository.EventLink.BOOK, eventId, book.getId()));
-                    })
-                    .then(Mono.defer(() -> linkService.save(StoryLink.CHAPTER_EVENT, chapterId, eventId, details)))
-                    .then(Mono.defer(() -> getPage(chapterId)));
-        });
+        return save(ElementKind.EVENT, chapterId, eventId, request);
     }
 
+    /** The location joins the chapter's book and series too, if its name is free in them. */
     @Transactional
     public Mono<ChapterPageResponse> saveLocation(Long chapterId, Long locationId, ChapterLinkRequest request) {
-        return Mono.defer(() -> {
-            StoryLinkService.Details details = StoryLinkService.details(StoryLink.CHAPTER_LOCATION, request);
-            return findChapter(chapterId)
-                    .then(locationRepository.findActiveById(locationId).switchIfEmpty(notFound("Location", locationId)))
-                    .then(Mono.defer(() -> linkService.save(StoryLink.CHAPTER_LOCATION, chapterId, locationId, details)))
-                    .then(Mono.defer(() -> getPage(chapterId)));
-        });
+        return save(ElementKind.LOCATION, chapterId, locationId, request);
     }
 
     /** The object must be in the chapter's series; it joins the chapter's book too. */
     @Transactional
     public Mono<ChapterPageResponse> saveObject(Long chapterId, Long objectId, ChapterLinkRequest request) {
-        return Mono.defer(() -> {
-            StoryLinkService.Details details = StoryLinkService.details(StoryLink.CHAPTER_OBJECT, request);
-            return findChapter(chapterId)
-                    .flatMap(chapter -> Mono.zip(
-                            bookRepository.findById(chapter.getBookId()),
-                            objectRepository.findById(objectId).switchIfEmpty(notFound("Object", objectId))))
-                    .flatMap(t -> {
-                        Book book = t.getT1();
-                        if (!Objects.equals(book.getSeriesId(), t.getT2().getSeriesId())) {
-                            return badRequest("\"" + t.getT2().getName() + "\" belongs to a different series");
-                        }
-                        return linkRepository.exists(StoryLink.BOOK_OBJECT, book.getId(), objectId)
-                                .flatMap(linked -> linked
-                                        ? Mono.<Void>empty()
-                                        : linkService.save(StoryLink.BOOK_OBJECT, book.getId(), objectId,
-                                                StoryLinkService.details(StoryLink.BOOK_OBJECT, null)));
-                    })
-                    .then(Mono.defer(() -> linkService.save(StoryLink.CHAPTER_OBJECT, chapterId, objectId, details)))
-                    .then(Mono.defer(() -> getPage(chapterId)));
-        });
+        return save(ElementKind.OBJECT, chapterId, objectId, request);
     }
 
-    /** Unlinks; for an event only the chapter link goes, its book and series links stay. */
+    /** Takes an element of the kind out of the chapter; it stays in the chapter's book and series. */
     @Transactional
-    public Mono<ChapterPageResponse> removeLink(Long chapterId, StoryLink link, Long targetId) {
-        return findChapter(chapterId)
-                .then(linkService.remove(link, chapterId, targetId, "chapter"))
-                .then(Mono.defer(() -> getPage(chapterId)));
+    public Mono<ChapterPageResponse> removeLink(Long chapterId, ElementKind kind, Long elementId) {
+        return linkService.removeFromChapter(kind, chapterId, elementId).then(Mono.defer(() -> getPage(chapterId)));
+    }
+
+    private Mono<ChapterPageResponse> save(ElementKind kind, Long chapterId, Long elementId, ChapterLinkRequest request) {
+        return linkService.saveInChapter(kind, chapterId, elementId, request).then(Mono.defer(() -> getPage(chapterId)));
     }
 
     // --- Helpers ---
@@ -197,9 +141,5 @@ public class ChapterPageService {
 
     private static <T> Mono<T> notFound(String label, Long id) {
         return Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, label + " not found with id: " + id));
-    }
-
-    private static <T> Mono<T> badRequest(String message) {
-        return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, message));
     }
 }

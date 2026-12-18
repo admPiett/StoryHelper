@@ -11,21 +11,14 @@ import com.storyhelper.model.Chapter;
 import com.storyhelper.model.Character;
 import com.storyhelper.model.DocumentKind;
 import com.storyhelper.model.DocumentOwner;
-import com.storyhelper.model.LocationSeries;
+import com.storyhelper.model.ElementKind;
 import com.storyhelper.repository.BookRepository;
 import com.storyhelper.repository.ChapterRepository;
-import com.storyhelper.repository.CharacterBookRepository;
 import com.storyhelper.repository.CharacterRepository;
 import com.storyhelper.repository.DocumentStore;
-import com.storyhelper.repository.EventLink;
-import com.storyhelper.repository.EventLinkRepository;
-import com.storyhelper.repository.EventRepository;
-import com.storyhelper.repository.LocationRepository;
-import com.storyhelper.repository.LocationSeriesRepository;
 import com.storyhelper.repository.SeriesRepository;
 import com.storyhelper.repository.StoryLink;
 import com.storyhelper.repository.StoryLinkRepository;
-import com.storyhelper.repository.StoryObjectRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -33,12 +26,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Mono;
 
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -46,9 +37,8 @@ import java.util.stream.Collectors;
  * The book pages: the book in its series, its chapters at a glance, and how characters, events,
  * locations and objects feature in it.
  *
- * <p>Book links keep the rules the rest of the app has: a character stays linked to at least one
- * book, an event linked to a book is linked to its series too and can't leave the book while one of
- * its chapters still has it, and a location's name is unique within a book.
+ * <p>Book links follow {@link ElementPlacementService}'s rules, and a character stays linked to at
+ * least one book.
  */
 @Service
 @RequiredArgsConstructor
@@ -58,12 +48,6 @@ public class BookPageService {
     private final SeriesRepository seriesRepository;
     private final ChapterRepository chapterRepository;
     private final CharacterRepository characterRepository;
-    private final CharacterBookRepository characterBookRepository;
-    private final EventRepository eventRepository;
-    private final EventLinkRepository eventLinkRepository;
-    private final LocationRepository locationRepository;
-    private final LocationSeriesRepository locationSeriesRepository;
-    private final StoryObjectRepository objectRepository;
     private final StoryLinkRepository linkRepository;
     private final StoryLinkService linkService;
     private final StoryDocumentService documentService;
@@ -77,10 +61,10 @@ public class BookPageService {
                         storyDayService.dayZeroChapterId(book.getSeriesId()).defaultIfEmpty(-1L)
                                 .flatMap(dayZero -> chapterRepository.findByBookIdOrderByOrderNumber(bookId).collectList()
                                         .flatMap(chapters -> chapterSummaries(chapters, dayZero))),
-                        linkService.characters(StoryLink.BOOK_CHARACTER, bookId),
-                        linkService.events(StoryLink.BOOK_EVENT, bookId),
-                        linkService.locations(StoryLink.BOOK_LOCATION, bookId),
-                        linkService.objects(StoryLink.BOOK_OBJECT, bookId),
+                        linkService.characters(StoryLink.BOOK, bookId),
+                        linkService.events(StoryLink.BOOK, bookId),
+                        linkService.locations(StoryLink.BOOK, bookId),
+                        linkService.objects(StoryLink.BOOK, bookId),
                         documentService.summary(DocumentOwner.BOOK, bookId, DocumentKind.OUTLINE))
                 .map(t -> {
                     Map<Integer, Book> byOrder = t.getT2().stream()
@@ -105,7 +89,7 @@ public class BookPageService {
         Mono<Map<Long, Map<DocumentKind, DocumentStore.DraftSummary>>> drafts = documentStore
                 .findDraftSummaries(DocumentOwner.CHAPTER, ids)
                 .collect(HashMap::new, (map, d) -> map.computeIfAbsent(d.ownerId(), k -> new HashMap<>()).put(d.kind(), d));
-        Mono<Map<Long, List<String>>> povs = linkRepository.findByParentsAndRole(StoryLink.CHAPTER_CHARACTER, ids, "POV")
+        Mono<Map<Long, List<String>>> povs = linkRepository.findByParentsAndRole(StoryLink.CHAPTER, ids, ElementKind.CHARACTER, "POV")
                 .collectList()
                 .flatMap(pairs -> pairs.isEmpty()
                         ? Mono.just(Map.<Long, List<String>>of())
@@ -137,143 +121,66 @@ public class BookPageService {
     }
 
     // --- Links ---
+    // Each is for one kind: another kind's id is 404, as if there were no such element. Removing is
+    // refused (409) while one of the book's chapters still has the element.
 
+    /** The character must be in the book's series. */
     @Transactional
     public Mono<BookPageResponse> saveCharacter(Long bookId, Long characterId, ChapterLinkRequest request) {
-        return Mono.defer(() -> {
-            StoryLinkService.Details details = StoryLinkService.details(StoryLink.BOOK_CHARACTER, request);
-            return findBook(bookId)
-                    .zipWith(characterRepository.findById(characterId).switchIfEmpty(notFound("Character", characterId)))
-                    .flatMap(t -> Objects.equals(t.getT1().getSeriesId(), t.getT2().getSeriesId())
-                            ? Mono.<Void>empty()
-                            : badRequest("\"" + CharacterNames.displayName(t.getT2()) + "\" belongs to a different series"))
-                    .then(Mono.defer(() -> linkService.save(StoryLink.BOOK_CHARACTER, bookId, characterId, details)))
-                    .then(Mono.defer(() -> getPage(bookId)));
-        });
+        return save(ElementKind.CHARACTER, bookId, characterId, request);
     }
 
+    /** The event joins the book's series too. */
     @Transactional
     public Mono<BookPageResponse> saveEvent(Long bookId, Long eventId, ChapterLinkRequest request) {
-        return Mono.defer(() -> {
-            StoryLinkService.Details details = StoryLinkService.details(StoryLink.BOOK_EVENT, request);
-            return findBook(bookId)
-                    .zipWith(eventRepository.findActiveById(eventId).switchIfEmpty(notFound("Event", eventId)))
-                    // An event's book link needs its series link too.
-                    .flatMap(t -> eventLinkRepository.addIfMissing(EventLink.SERIES, eventId, t.getT1().getSeriesId()))
-                    .then(Mono.defer(() -> linkService.save(StoryLink.BOOK_EVENT, bookId, eventId, details)))
-                    .then(Mono.defer(() -> getPage(bookId)));
-        });
+        return save(ElementKind.EVENT, bookId, eventId, request);
     }
 
+    /** The location's name must be free in the book, and in the book's series if it joins it. */
     @Transactional
     public Mono<BookPageResponse> saveLocation(Long bookId, Long locationId, ChapterLinkRequest request) {
-        return Mono.defer(() -> {
-            StoryLinkService.Details details = StoryLinkService.details(StoryLink.BOOK_LOCATION, request);
-            return findBook(bookId)
-                    .zipWith(locationRepository.findActiveById(locationId).switchIfEmpty(notFound("Location", locationId)))
-                    .flatMap(t -> linkRepository.exists(StoryLink.BOOK_LOCATION, bookId, locationId).flatMap(linked -> linked
-                            ? Mono.<Void>empty()
-                            : addLocationToBook(t.getT1(), t.getT2())))
-                    .then(Mono.defer(() -> linkService.save(StoryLink.BOOK_LOCATION, bookId, locationId, details)))
-                    .then(Mono.defer(() -> getPage(bookId)));
-        });
-    }
-
-    /** A new book link: the name must be free in the book, and the location joins the book's series too. */
-    private Mono<Void> addLocationToBook(Book book, com.storyhelper.model.Location location) {
-        return locationRepository.countByNameInBook(location.getName().trim(), book.getId(), location.getId())
-                .flatMap(clashes -> clashes > 0
-                        ? badRequest("Another location in this book is already called \"" + location.getName() + "\"")
-                        : locationSeriesRepository.countByLocationIdAndSeriesId(location.getId(), book.getSeriesId()))
-                .flatMap(inSeries -> ((Long) inSeries) > 0
-                        ? Mono.<Void>empty()
-                        : locationRepository.countByNameInSeries(location.getName().trim(), book.getSeriesId(), location.getId())
-                                .flatMap(clashes -> clashes > 0
-                                        ? badRequest("Another location in this series is already called \"" + location.getName() + "\"")
-                                        : locationSeriesRepository.save(LocationSeries.builder()
-                                                .locationId(location.getId())
-                                                .seriesId(book.getSeriesId())
-                                                .createdAt(LocalDateTime.now())
-                                                .updatedAt(LocalDateTime.now())
-                                                .build()).then()));
-    }
-
-    @Transactional
-    public Mono<BookPageResponse> removeCharacter(Long bookId, Long characterId) {
-        return findBook(bookId)
-                .then(characterBookRepository.countByCharacterId(characterId))
-                .flatMap(count -> count <= 1
-                        ? characterRepository.findById(characterId)
-                                .map(CharacterNames::displayName)
-                                .defaultIfEmpty("That character")
-                                .flatMap(name -> Mono.<Void>error(new ResponseStatusException(HttpStatus.CONFLICT,
-                                        name + " must stay linked to at least one book")))
-                        : linkService.remove(StoryLink.BOOK_CHARACTER, bookId, characterId, "book"))
-                .then(Mono.defer(() -> getPage(bookId)));
-    }
-
-    /** Refused while one of the book's chapters still has the event: chapter links need the book link. */
-    @Transactional
-    public Mono<BookPageResponse> removeEvent(Long bookId, Long eventId) {
-        return findBook(bookId)
-                .then(chapterRepository.findByBookIdOrderByOrderNumber(bookId).collectList())
-                .flatMap(chapters -> eventLinkRepository.findTargetIds(EventLink.CHAPTER, eventId).collectList()
-                        .flatMap(eventChapters -> {
-                            List<String> blocking = chapters.stream()
-                                    .filter(chapter -> eventChapters.contains(chapter.getId()))
-                                    .map(chapter -> "\"" + chapter.getTitle() + "\"")
-                                    .toList();
-                            return blocking.isEmpty()
-                                    ? linkService.remove(StoryLink.BOOK_EVENT, bookId, eventId, "book")
-                                    : Mono.<Void>error(new ResponseStatusException(HttpStatus.CONFLICT,
-                                            "This event is still in chapter " + String.join(", ", blocking)
-                                                    + ". Remove it from " + (blocking.size() == 1 ? "that chapter" : "those chapters") + " first."));
-                        }))
-                .then(Mono.defer(() -> getPage(bookId)));
-    }
-
-    @Transactional
-    public Mono<BookPageResponse> removeLocation(Long bookId, Long locationId) {
-        return findBook(bookId)
-                .then(linkService.remove(StoryLink.BOOK_LOCATION, bookId, locationId, "book"))
-                .then(Mono.defer(() -> getPage(bookId)));
+        return save(ElementKind.LOCATION, bookId, locationId, request);
     }
 
     /** The object must be in the book's series. */
     @Transactional
     public Mono<BookPageResponse> saveObject(Long bookId, Long objectId, ChapterLinkRequest request) {
-        return Mono.defer(() -> {
-            StoryLinkService.Details details = StoryLinkService.details(StoryLink.BOOK_OBJECT, request);
-            return findBook(bookId)
-                    .zipWith(objectRepository.findById(objectId).switchIfEmpty(notFound("Object", objectId)))
-                    .flatMap(t -> Objects.equals(t.getT1().getSeriesId(), t.getT2().getSeriesId())
-                            ? Mono.<Void>empty()
-                            : badRequest("\"" + t.getT2().getName() + "\" belongs to a different series"))
-                    .then(Mono.defer(() -> linkService.save(StoryLink.BOOK_OBJECT, bookId, objectId, details)))
-                    .then(Mono.defer(() -> getPage(bookId)));
-        });
+        return save(ElementKind.OBJECT, bookId, objectId, request);
     }
 
-    /** Refused while one of the book's chapters still has the object: chapter links need the book link. */
+    /** A character must stay linked to at least one book. */
+    @Transactional
+    public Mono<BookPageResponse> removeCharacter(Long bookId, Long characterId) {
+        return linkService.removeFromBook(ElementKind.CHARACTER, bookId, characterId,
+                        character -> linkRepository.findParentIds(StoryLink.BOOK, character.id()).count()
+                                .flatMap(books -> books <= 1
+                                        ? Mono.<Void>error(new ResponseStatusException(HttpStatus.CONFLICT,
+                                                character.name() + " must stay linked to at least one book"))
+                                        : Mono.<Void>empty()))
+                .then(Mono.defer(() -> getPage(bookId)));
+    }
+
+    @Transactional
+    public Mono<BookPageResponse> removeEvent(Long bookId, Long eventId) {
+        return remove(ElementKind.EVENT, bookId, eventId);
+    }
+
+    @Transactional
+    public Mono<BookPageResponse> removeLocation(Long bookId, Long locationId) {
+        return remove(ElementKind.LOCATION, bookId, locationId);
+    }
+
     @Transactional
     public Mono<BookPageResponse> removeObject(Long bookId, Long objectId) {
-        return findBook(bookId)
-                .then(chapterRepository.findByBookIdOrderByOrderNumber(bookId).collectList())
-                .flatMap(chapters -> linkRepository.findByTarget(StoryLink.CHAPTER_OBJECT, objectId)
-                        .map(StoryLinkRepository.Row::targetId)
-                        .collectList()
-                        .flatMap(objectChapters -> {
-                            List<String> blocking = chapters.stream()
-                                    .filter(chapter -> objectChapters.contains(chapter.getId()))
-                                    .map(chapter -> "\"" + chapter.getTitle() + "\"")
-                                    .toList();
-                            return blocking.isEmpty()
-                                    ? linkService.remove(StoryLink.BOOK_OBJECT, bookId, objectId, "book")
-                                    : Mono.<Void>error(new ResponseStatusException(HttpStatus.CONFLICT,
-                                            "This object is still in chapter " + String.join(", ", blocking)
-                                                    + ". Remove it from " + (blocking.size() == 1 ? "that chapter" : "those chapters") + " first."));
-                        }))
-                .then(Mono.defer(() -> getPage(bookId)));
+        return remove(ElementKind.OBJECT, bookId, objectId);
+    }
+
+    private Mono<BookPageResponse> save(ElementKind kind, Long bookId, Long elementId, ChapterLinkRequest request) {
+        return linkService.saveInBook(kind, bookId, elementId, request).then(Mono.defer(() -> getPage(bookId)));
+    }
+
+    private Mono<BookPageResponse> remove(ElementKind kind, Long bookId, Long elementId) {
+        return linkService.removeFromBook(kind, bookId, elementId).then(Mono.defer(() -> getPage(bookId)));
     }
 
     // --- Helpers ---
@@ -288,9 +195,5 @@ public class BookPageService {
 
     private static <T> Mono<T> notFound(String label, Long id) {
         return Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, label + " not found with id: " + id));
-    }
-
-    private static <T> Mono<T> badRequest(String message) {
-        return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, message));
     }
 }

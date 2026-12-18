@@ -7,7 +7,7 @@ A Story Bible application to help track characters, locations, items, and plot e
 | Layer    | Technology                                  |
 |----------|---------------------------------------------|
 | Backend  | Java 21 · Spring Boot 3 · WebFlux · R2DBC  |
-| Database | H2 (file-based, reactive via R2DBC)         |
+| Database | H2 (file) or PostgreSQL · R2DBC · Flyway   |
 | Frontend | React 19 · TypeScript · Vite · Shadcn/UI   |
 | Styling  | Tailwind CSS v4                             |
 
@@ -26,27 +26,40 @@ mvn spring-boot:run
 
 The API will be available at `http://localhost:8080/api`.
 
+By default the data is kept in an H2 database in `backend/data`. On the first start, Flyway creates the schema and loads sample data (*The Lord of the Rings*, with three characters); see [Data model](#data-model).
+
+**Databases made before Flyway** (before the story elements change) can't be used: the backend refuses to start with "Found non-empty schema(s) … but no schema history table". Delete the old database and start again: the `backend/data` folder for H2, or `docker compose down -v` for PostgreSQL. Both delete all the data in it.
+
 ### PostgreSQL with Docker (Persistent Data)
 
-From the repository root:
+From the repository root, start the database:
 
 ```bash
 docker compose up -d db
 ```
 
-Data is persisted in the named Docker volume `pgdata`.
+Then start the backend with the `postgres` profile:
+
+```bash
+cd backend
+mvn spring-boot:run -Dspring-boot.run.profiles=postgres
+```
+
+Flyway creates the schema on the first start and applies new migrations on later ones; there's no script to run by hand. The sample data isn't loaded. The connection defaults match `docker-compose.yml`; set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` to use another database.
+
+Data is persisted in the named Docker volume `storyhelper-pgdata`.
 
 Important:
 
 - `docker compose stop` keeps data.
 - `docker compose down` keeps data.
-- `docker compose down -v` deletes the `pgdata` volume and all database data.
+- `docker compose down -v` deletes the `storyhelper-pgdata` volume and all database data.
 
 Useful checks:
 
 ```bash
 docker volume ls
-docker volume inspect storyhelper_pgdata
+docker volume inspect storyhelper-pgdata
 ```
 
 ### Frontend
@@ -156,6 +169,8 @@ The app now uses this hierarchy:
 - Characters belong to exactly one series
 - Characters can be associated with books/chapters in that same series only
 - Character relationships are allowed only within the same series
+- Anything in a chapter is in its book, and anything in a book is in its series: adding a character, location, event or object to a chapter adds it to the chapter's book and series too
+- A book can't be taken off a character, location, event or object while one of the book's chapters still has it, and a series can't while one of its books does
 
 Navigation behavior:
 
@@ -273,3 +288,42 @@ Reverse references:
 
 - Each character view includes a references section showing where that character is mentioned.
 - Reference entries are grouped/labeled by source type (series, book, chapter, character).
+
+---
+
+## Data model
+
+Characters, locations, events and objects are all **story elements**. Each element has:
+
+- a row in `story_elements` with its kind, name, type, description and timestamps. Ids come from this table, so they're unique across kinds.
+- a row in its kind's details table, `characters`, `locations`, `events` or `story_objects`, keyed by the element's id. Each details table has a fixed `kind` column, and its key points at `story_elements (id, kind)`, so the database refuses details of the wrong kind.
+
+What elements share:
+
+- **Places in the story.** `element_series`, `element_books` and `element_chapters` record which series, books and chapters an element is in. Book and chapter links have a role, a key flag and notes. `ElementPlacementService` keeps the rules from [Story Hierarchy](#story-hierarchy) for every kind.
+- **Links between elements.** `element_links` holds links between kinds, such as an object and its owner. Only the pairs listed in `ElementLinkType` can be linked, each with its own roles.
+- **Mentions.** `element_mentions` can point at any element. Resolving mentions still covers characters only.
+- **Deleting.** Deleting an element deletes its `story_elements` row. The database then removes its details, places, links and relationships, and clears mentions of it.
+
+Relationships within a kind keep their own tables: `character_relationships`, `location_containment` and `event_relationships`. Their keys point at the details tables, so they can only join two elements of that kind.
+
+Each kind is defined once, in `ElementKind`: its label, its types, how many series it can be in, its roles in books and chapters (and the default), whether book and chapter links have a key flag, and where its names must be unique.
+
+### Adding a kind
+
+1. Add the kind to `ElementKind`.
+2. Write a migration that creates its details table, like `story_objects` in `V1__story_elements.sql`: an `element_id` primary key, a `kind` column fixed by a `DEFAULT` and a `CHECK`, and a foreign key on `(element_id, kind)` to `story_elements (id, kind)` with `ON DELETE CASCADE`. No existing table changes.
+3. Add a store like `StoryObjectRepository`, which reads the element and details rows with one join and writes both, and a service for the kind's own rules. Places in the story, links and deleting come from the shared code.
+4. To link it to other kinds, add the pairs to `ElementLinkType`.
+
+The frontend screens are still written for each kind.
+
+### Changing the schema
+
+Flyway creates and changes the schema, on H2 and PostgreSQL alike.
+
+- Migrations are in `backend/src/main/resources/db/migration`. To change the schema, add a file named `V{n}__what_it_does.sql` with the next number.
+- Never edit a migration that has already been applied: Flyway refuses to start when one has changed.
+- Write SQL that both databases accept, such as `BIGINT GENERATED BY DEFAULT AS IDENTITY` for ids and `TEXT` for long text.
+- The sample data is a repeatable migration, `db/sample-data/R__sample_data.sql`. It's loaded on H2 and in the tests, but not with the `postgres` profile. It only inserts what's missing, and Flyway runs it again whenever it changes.
+- The backend tests run the migrations on a new in-memory database for each test context.

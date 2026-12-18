@@ -38,7 +38,9 @@
         <dependency>
             <groupId>io.r2dbc</groupId>
             <artifactId>r2dbc-h2</artifactId>
-        </dependency>        <!-- H2 Database (for schema init) -->
+        </dependency>
+
+        <!-- H2 Database: the embedded database, also used by Flyway over JDBC -->
         <dependency>
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>
@@ -52,11 +54,17 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- JDBC PostgreSQL driver (needed by Spring's SQL initializer for Postgres) -->
+        <!-- JDBC PostgreSQL driver: Flyway migrates over JDBC -->
         <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
             <scope>runtime</scope>
+        </dependency>
+
+        <!-- Flyway: creates and changes the schema from db/migration (version from Spring Boot) -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
         </dependency>
 
         <!-- Validation -->

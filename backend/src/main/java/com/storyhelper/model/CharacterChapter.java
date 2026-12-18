@@ -3,33 +3,28 @@ package com.storyhelper.model;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import org.springframework.data.annotation.Id;
-import org.springframework.data.relational.core.mapping.Column;
-import org.springframework.data.relational.core.mapping.Table;
+
 import java.time.LocalDateTime;
 
+/**
+ * The response to adding a character to a chapter. The link is a row in {@code element_chapters},
+ * which has no id of its own, so {@code id} is always null; it's kept so the response doesn't change.
+ */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-@Table("character_chapters")
 public class CharacterChapter {
 
-    @Id
     private Long id;
 
-    @Column("character_id")
     private Long characterId;
 
-    @Column("chapter_id")
     private Long chapterId;
 
-    /** POV, MAJOR, MINOR or MENTIONED (see ChapterLinkRoles). */
-    @Column("role")
+    /** One of {@link ElementKind#CHARACTER}'s roles: POV, MAJOR, MINOR or MENTIONED. */
     private String role;
 
-    @Column("notes")
     private String notes;
 
-    @Column("created_at")
     private LocalDateTime createdAt;
 }

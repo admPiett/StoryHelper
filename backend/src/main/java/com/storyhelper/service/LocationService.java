@@ -7,16 +7,16 @@ import com.storyhelper.dto.LocationDetailResponse;
 import com.storyhelper.dto.LocationRequest;
 import com.storyhelper.dto.LocationResponse;
 import com.storyhelper.dto.PaginatedResponse;
+import com.storyhelper.model.ElementKind;
 import com.storyhelper.model.Location;
-import com.storyhelper.model.LocationBook;
 import com.storyhelper.model.LocationContainment;
-import com.storyhelper.model.LocationSeries;
 import com.storyhelper.repository.BookRepository;
-import com.storyhelper.repository.LocationBookRepository;
+import com.storyhelper.repository.ElementSeriesRepository;
 import com.storyhelper.repository.LocationContainmentRepository;
 import com.storyhelper.repository.LocationRepository;
-import com.storyhelper.repository.LocationSeriesRepository;
 import com.storyhelper.repository.SeriesRepository;
+import com.storyhelper.repository.StoryLink;
+import com.storyhelper.repository.StoryLinkRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -26,21 +26,28 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+/**
+ * Locations: places in the story, in any number of series and books, which can contain each other.
+ * Their series, books and chapters follow {@link ElementPlacementService}'s rules, and a location's
+ * name is unique within each of its series and books, and among locations in no series or book.
+ */
 @Service
 @RequiredArgsConstructor
 public class LocationService {
 
     private final LocationRepository locationRepository;
     private final LocationContainmentRepository locationContainmentRepository;
-    private final LocationSeriesRepository locationSeriesRepository;
-    private final LocationBookRepository locationBookRepository;
+    private final ElementSeriesRepository seriesLinks;
+    private final StoryLinkRepository storyLinks;
+    private final ElementPlacementService placement;
     private final LocationAssociationValidator locationAssociationValidator;
-        private final LocationContainmentService locationContainmentService;
+    private final LocationContainmentService locationContainmentService;
     private final SeriesRepository seriesRepository;
     private final BookRepository bookRepository;
 
@@ -73,53 +80,60 @@ public class LocationService {
     }
 
     public Mono<LocationDetailResponse> getLocationDetail(Long id) {
-        return locationRepository.findActiveById(id)
+        return locationRepository.findById(id)
                 .switchIfEmpty(notFound(id))
                 .flatMap(this::toLocationDetailResponse);
     }
 
+    /** The series and books asked for, plus the series of those books; the name must be free in all of them. */
     @Transactional
     public Mono<LocationDetailResponse> createLocation(LocationRequest request) {
         List<Long> seriesIds = normalizeIds(request.getSeriesIds());
         List<Long> bookIds = normalizeIds(request.getBookIds());
         return validateAssociations(seriesIds, bookIds)
-                .then(locationAssociationValidator.validateNameUniqueness(request.getName(), seriesIds, bookIds, null))
-                .then(saveNewLocation(request))
-                .flatMap(location -> syncAssociations(location.getId(), seriesIds, bookIds).thenReturn(location))
+                .then(placement.resolve(ElementKind.LOCATION, null, seriesIds, bookIds, null))
+                .flatMap(target -> locationAssociationValidator.validateNameUniqueness(request.getName(),
+                                new ArrayList<>(target.seriesIds()), new ArrayList<>(target.bookIds()), null)
+                        .then(saveNewLocation(request))
+                        .flatMap(location -> placement.apply(ElementKind.LOCATION, location.getId(), target).thenReturn(location)))
                 .flatMap(this::toLocationDetailResponse);
     }
 
+    /**
+     * As for create. The form doesn't list chapters: the location stays in its chapters, so leaving
+     * out a book one of them is in is refused (409).
+     */
     @Transactional
     public Mono<LocationDetailResponse> updateLocation(Long id, LocationRequest request) {
         List<Long> seriesIds = normalizeIds(request.getSeriesIds());
         List<Long> bookIds = normalizeIds(request.getBookIds());
-        return locationRepository.findActiveById(id)
+        return locationRepository.findById(id)
                 .switchIfEmpty(notFound(id))
                 .flatMap(existing -> validateAssociations(seriesIds, bookIds)
-                        .then(locationAssociationValidator.validateNameUniqueness(request.getName(), seriesIds, bookIds, id))
-                        .then(updateExistingLocation(existing, request))
-                )
-                .flatMap(location -> syncAssociations(location.getId(), seriesIds, bookIds).thenReturn(location))
+                        .then(placement.resolve(ElementKind.LOCATION, id, seriesIds, bookIds, null))
+                        .flatMap(target -> locationAssociationValidator.validateNameUniqueness(request.getName(),
+                                        new ArrayList<>(target.seriesIds()), new ArrayList<>(target.bookIds()), id)
+                                .then(updateExistingLocation(existing, request))
+                                .flatMap(location -> placement.apply(ElementKind.LOCATION, id, target).thenReturn(location))))
                 .flatMap(this::toLocationDetailResponse);
     }
 
+    /** Deletes the location; the database removes its containment, places and links. */
     @Transactional
     public Mono<Void> deleteLocation(Long id) {
-        return locationRepository.findActiveById(id)
+        return locationRepository.findById(id)
                 .switchIfEmpty(notFound(id))
-                .flatMap(location -> deleteContainmentLinks(id)
-                        .then(deleteAssociationLinks(id))
-                        .then(locationRepository.deleteById(id)));
+                .flatMap(location -> locationRepository.deleteById(id));
     }
 
     public Mono<PaginatedResponse<LocationDetailResponse.LocationSummary>> getContainedLocations(Long locationId, Integer page, Integer size) {
         int safePage = page == null || page < 0 ? 0 : page;
         int safeSize = size == null || size < 1 ? 20 : Math.min(size, 100);
 
-        return locationRepository.findActiveById(locationId)
+        return locationRepository.findById(locationId)
                 .switchIfEmpty(notFound(locationId))
                 .then(locationContainmentRepository.findByParentLocationId(locationId)
-                        .flatMap(link -> locationRepository.findActiveById(link.getChildLocationId()))
+                        .flatMap(link -> locationRepository.findById(link.getChildLocationId()))
                         .map(this::toLocationSummary)
                         .collectList())
                 .map(children -> {
@@ -143,8 +157,8 @@ public class LocationService {
     @Transactional
     public Mono<LocationContainmentResponse> addContainedLocation(Long parentLocationId, Long childLocationId) {
         return Mono.zip(
-                        locationRepository.findActiveById(parentLocationId).switchIfEmpty(notFound(parentLocationId)),
-                        locationRepository.findActiveById(childLocationId).switchIfEmpty(notFound(childLocationId))
+                        locationRepository.findById(parentLocationId).switchIfEmpty(notFound(parentLocationId)),
+                        locationRepository.findById(childLocationId).switchIfEmpty(notFound(childLocationId))
                 )
                 .flatMap(tuple -> locationContainmentService.validateLink(parentLocationId, childLocationId)
                         .then(locationContainmentRepository.save(LocationContainment.builder()
@@ -171,74 +185,59 @@ public class LocationService {
                         .build());
     }
 
+    /** The location's name must be free in the series. */
     @Transactional
     public Mono<LocationAssociationResponse> addSeriesAssociation(Long locationId, Long seriesId) {
-        return locationRepository.findActiveById(locationId)
-                .switchIfEmpty(notFound(locationId))
-                .then(seriesRepository.findById(seriesId)
-                        .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Series not found with id: " + seriesId))))
-                .then(locationSeriesRepository.countByLocationIdAndSeriesId(locationId, seriesId))
-                .flatMap(count -> {
-                    if (count != null && count > 0) {
-                        return Mono.error(new ResponseStatusException(HttpStatus.CONFLICT, "Location is already associated with this series"));
-                    }
-                    LocalDateTime now = LocalDateTime.now();
-                    return locationSeriesRepository.save(LocationSeries.builder()
-                                    .locationId(locationId)
-                                    .seriesId(seriesId)
-                                    .createdAt(now)
-                                    .updatedAt(now)
-                                    .build())
-                            .map(saved -> LocationAssociationResponse.builder()
-                                    .locationId(locationId)
-                                    .seriesId(seriesId)
-                                    .createdAt(saved.getCreatedAt())
-                                    .build());
-                });
+        return placement.lockElement(ElementKind.LOCATION, locationId)
+                .flatMap(location -> seriesRepository.findById(seriesId)
+                        .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Series not found with id: " + seriesId)))
+                        .then(placement.addToSeries(location, seriesId)))
+                .flatMap(added -> added
+                        ? Mono.just(LocationAssociationResponse.builder()
+                                .locationId(locationId)
+                                .seriesId(seriesId)
+                                .createdAt(LocalDateTime.now())
+                                .build())
+                        : Mono.error(new ResponseStatusException(HttpStatus.CONFLICT, "Location is already associated with this series")));
     }
 
+    /** Refused (409) while one of the series' books still has the location. */
     @Transactional
     public Mono<Void> removeSeriesAssociation(Long locationId, Long seriesId) {
-        return locationSeriesRepository.deleteByLocationIdAndSeriesId(locationId, seriesId);
+        return placement.lock(ElementKind.LOCATION, locationId)
+                .flatMap(location -> placement.removeFromSeries(location, seriesId))
+                .then();
     }
 
+    /** The location joins the book's series too; its name must be free in both. */
     @Transactional
     public Mono<LocationAssociationResponse> addBookAssociation(Long locationId, Long bookId) {
-        return locationRepository.findActiveById(locationId)
-                .switchIfEmpty(notFound(locationId))
-                .then(bookRepository.findById(bookId)
-                        .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Book not found with id: " + bookId))))
-                .then(locationBookRepository.countByLocationIdAndBookId(locationId, bookId))
-                .flatMap(count -> {
-                    if (count != null && count > 0) {
-                        return Mono.error(new ResponseStatusException(HttpStatus.CONFLICT, "Location is already associated with this book"));
-                    }
-                    LocalDateTime now = LocalDateTime.now();
-                    return locationBookRepository.save(LocationBook.builder()
-                                    .locationId(locationId)
-                                    .bookId(bookId)
-                                    .createdAt(now)
-                                    .updatedAt(now)
-                                    .build())
-                            .map(saved -> LocationAssociationResponse.builder()
-                                    .locationId(locationId)
-                                    .bookId(bookId)
-                                    .createdAt(saved.getCreatedAt())
-                                    .build());
-                });
+        return placement.lockElement(ElementKind.LOCATION, locationId)
+                .flatMap(location -> bookRepository.findById(bookId)
+                        .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Book not found with id: " + bookId)))
+                        .flatMap(book -> placement.saveInBook(location, book, null)))
+                .flatMap(added -> added
+                        ? Mono.just(LocationAssociationResponse.builder()
+                                .locationId(locationId)
+                                .bookId(bookId)
+                                .createdAt(LocalDateTime.now())
+                                .build())
+                        : Mono.error(new ResponseStatusException(HttpStatus.CONFLICT, "Location is already associated with this book")));
     }
 
+    /** Refused (409) while one of the book's chapters still has the location. */
     @Transactional
     public Mono<Void> removeBookAssociation(Long locationId, Long bookId) {
-        return locationBookRepository.deleteByLocationIdAndBookId(locationId, bookId);
+        return placement.lock(ElementKind.LOCATION, locationId)
+                .flatMap(location -> placement.removeFromBook(location, bookId))
+                .then();
     }
 
     private Flux<Location> selectBaseLocations(Long seriesId, Long bookId, String search) {
         if (seriesId != null) {
             Flux<Location> scoped = locationRepository.findBySeriesId(seriesId);
             if (bookId != null) {
-                return scoped.flatMap(location -> locationBookRepository.findByLocationId(location.getId())
-                        .map(LocationBook::getBookId)
+                return scoped.concatMap(location -> storyLinks.findParentIds(StoryLink.BOOK, location.getId())
                         .collectList()
                         .filter(bookIds -> bookIds.contains(bookId))
                         .map(ignored -> location));
@@ -256,9 +255,9 @@ public class LocationService {
             return scoped;
         }
         if (search != null && !search.isBlank()) {
-            return locationRepository.searchActive(search);
+            return locationRepository.search(search);
         }
-        return locationRepository.findAllActive();
+        return locationRepository.findAll();
     }
 
     private boolean matchesSearch(Location location, String search) {
@@ -268,14 +267,10 @@ public class LocationService {
     }
 
     private Mono<Location> saveNewLocation(LocationRequest request) {
-        LocalDateTime now = LocalDateTime.now();
         return locationRepository.save(Location.builder()
                 .name(request.getName().trim())
                 .description(blankToNull(request.getDescription()))
                 .type(request.getType())
-                .isDeleted(false)
-                .createdAt(now)
-                .updatedAt(now)
                 .build());
     }
 
@@ -283,7 +278,6 @@ public class LocationService {
         existing.setName(request.getName().trim());
         existing.setDescription(blankToNull(request.getDescription()));
         existing.setType(request.getType());
-        existing.setUpdatedAt(LocalDateTime.now());
         return locationRepository.save(existing);
     }
 
@@ -299,63 +293,10 @@ public class LocationService {
                 .then();
     }
 
-    private Mono<Void> syncAssociations(Long locationId, List<Long> seriesIds, List<Long> bookIds) {
-        return replaceSeriesAssociations(locationId, seriesIds)
-                .then(replaceBookAssociations(locationId, bookIds));
-    }
-
-    private Mono<Void> replaceSeriesAssociations(Long locationId, List<Long> seriesIds) {
-        return locationSeriesRepository.findByLocationId(locationId)
-                .flatMap(link -> locationSeriesRepository.deleteById(link.getId()))
-                .thenMany(Flux.fromIterable(seriesIds)
-                        .flatMap(seriesId -> locationSeriesRepository.save(LocationSeries.builder()
-                                .locationId(locationId)
-                                .seriesId(seriesId)
-                                .createdAt(LocalDateTime.now())
-                                .updatedAt(LocalDateTime.now())
-                                .build())))
-                .then();
-    }
-
-    /**
-     * Links that stay are left untouched, so details stored on them (the role and notes from the
-     * book page) survive an edit of the location.
-     */
-    private Mono<Void> replaceBookAssociations(Long locationId, List<Long> bookIds) {
-        return locationBookRepository.findByLocationId(locationId).collectList()
-                .flatMap(existing -> Flux.fromIterable(existing)
-                        .filter(link -> !bookIds.contains(link.getBookId()))
-                        .concatMap(link -> locationBookRepository.deleteById(link.getId()))
-                        .then(Mono.just(existing.stream().map(LocationBook::getBookId).toList())))
-                .flatMapMany(kept -> Flux.fromIterable(bookIds).filter(bookId -> !kept.contains(bookId)))
-                        .concatMap(bookId -> locationBookRepository.save(LocationBook.builder()
-                                .locationId(locationId)
-                                .bookId(bookId)
-                                .createdAt(LocalDateTime.now())
-                                .updatedAt(LocalDateTime.now())
-                                .build()))
-                .then();
-    }
-
-    private Mono<Void> deleteContainmentLinks(Long locationId) {
-        return locationContainmentRepository.findByParentLocationId(locationId)
-                .concatWith(locationContainmentRepository.findByChildLocationId(locationId))
-                .flatMap(link -> locationContainmentRepository.deleteById(link.getId()))
-                .then();
-    }
-
-    private Mono<Void> deleteAssociationLinks(Long locationId) {
-        return locationSeriesRepository.findByLocationId(locationId)
-                .flatMap(link -> locationSeriesRepository.deleteById(link.getId()))
-                .thenMany(locationBookRepository.findByLocationId(locationId)
-                        .flatMap(link -> locationBookRepository.deleteById(link.getId())))
-                .then();
-    }
-
     private Mono<LocationResponse> toLocationResponse(Location location) {
         return Mono.zip(
-                        locationSeriesRepository.findByLocationId(location.getId()).map(LocationSeries::getSeriesId).collectList(),
-                        locationBookRepository.findByLocationId(location.getId()).map(LocationBook::getBookId).collectList()
+                        seriesLinks.findSeriesIds(location.getId()).collectList(),
+                        storyLinks.findParentIds(StoryLink.BOOK, location.getId()).collectList()
                 )
                 .map(tuple -> LocationResponse.builder()
                         .id(location.getId())
@@ -371,25 +312,25 @@ public class LocationService {
 
     private Mono<LocationDetailResponse> toLocationDetailResponse(Location location) {
         Mono<List<LocationDetailResponse.LocationSummary>> containedLocations = locationContainmentRepository.findByParentLocationId(location.getId())
-                .flatMap(link -> locationRepository.findActiveById(link.getChildLocationId()))
+                .flatMap(link -> locationRepository.findById(link.getChildLocationId()))
                 .map(this::toLocationSummary)
                 .collectList();
 
         Mono<List<LocationDetailResponse.LocationSummary>> parentLocations = locationContainmentRepository.findByChildLocationId(location.getId())
-                .flatMap(link -> locationRepository.findActiveById(link.getParentLocationId()))
+                .flatMap(link -> locationRepository.findById(link.getParentLocationId()))
                 .map(this::toLocationSummary)
                 .collectList();
 
-        Mono<List<LocationDetailResponse.AssociationSummary>> associatedSeries = locationSeriesRepository.findByLocationId(location.getId())
-                .flatMap(link -> seriesRepository.findById(link.getSeriesId()))
+        Mono<List<LocationDetailResponse.AssociationSummary>> associatedSeries = seriesLinks.findSeriesIds(location.getId())
+                .concatMap(seriesRepository::findById)
                 .map(series -> LocationDetailResponse.AssociationSummary.builder()
                         .id(series.getId())
                         .title(series.getTitle())
                         .build())
                 .collectList();
 
-        Mono<List<LocationDetailResponse.AssociationSummary>> associatedBooks = locationBookRepository.findByLocationId(location.getId())
-                .flatMap(link -> bookRepository.findById(link.getBookId()))
+        Mono<List<LocationDetailResponse.AssociationSummary>> associatedBooks = storyLinks.findParentIds(StoryLink.BOOK, location.getId())
+                .concatMap(bookRepository::findById)
                 .map(book -> LocationDetailResponse.AssociationSummary.builder()
                         .id(book.getId())
                         .title(book.getTitle())
@@ -408,7 +349,8 @@ public class LocationService {
                         .associatedBooks(tuple.getT4())
                         .createdAt(location.getCreatedAt())
                         .updatedAt(location.getUpdatedAt())
-                        .isDeleted(Boolean.TRUE.equals(location.getIsDeleted()))
+                        // Locations are deleted outright now; the field stays until the frontend stops reading it.
+                        .isDeleted(false)
                         .build());
     }
 
@@ -421,16 +363,16 @@ public class LocationService {
                 .build();
     }
 
-        private LocationContainmentResponse toContainmentResponse(LocationContainment containment, Location parent, Location child) {
-                return LocationContainmentResponse.builder()
-                                .id(containment.getId())
-                                .parentLocationId(containment.getParentLocationId())
-                                .childLocationId(containment.getChildLocationId())
-                                .parentLocation(toLocationSummary(parent))
-                                .childLocation(toLocationSummary(child))
-                                .createdAt(containment.getCreatedAt())
-                                .build();
-        }
+    private LocationContainmentResponse toContainmentResponse(LocationContainment containment, Location parent, Location child) {
+        return LocationContainmentResponse.builder()
+                .id(containment.getId())
+                .parentLocationId(containment.getParentLocationId())
+                .childLocationId(containment.getChildLocationId())
+                .parentLocation(toLocationSummary(parent))
+                .childLocation(toLocationSummary(child))
+                .createdAt(containment.getCreatedAt())
+                .build();
+    }
 
     private List<Long> normalizeIds(List<Long> ids) {
         if (ids == null) {

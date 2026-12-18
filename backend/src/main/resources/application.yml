@@ -5,13 +5,22 @@ spring:
   r2dbc:
     url: r2dbc:h2:file:///./data/storyhelper;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
     username: sa
-    password:
+    password: ""
 
+  # Flyway creates and updates the schema from db/migration, then loads the sample data from
+  # db/sample-data. It connects over JDBC, so its URL is the JDBC form of the R2DBC one above:
+  # both must name the same database, with the same settings.
+  flyway:
+    url: jdbc:h2:file:./data/storyhelper;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    user: sa
+    password: ""
+    locations: classpath:db/migration,classpath:db/sample-data
+
+  # Only Flyway touches the schema: never run a schema.sql or data.sql, such as a stale copy left in a
+  # build folder from before the migrations.
   sql:
     init:
-      mode: always
-      schema-locations: classpath:schema.sql
-      data-locations: classpath:data.sql
+      mode: never
 
 server:
   port: 8080
