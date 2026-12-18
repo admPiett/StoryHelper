@@ -11,6 +11,7 @@ import reactor.core.publisher.Mono;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Periods of relationships ({@code relationship_periods}). Reads join each bound's event or chapter,
@@ -37,8 +38,21 @@ public class RelationshipPeriodRepository {
                               Integer anchorStart, Integer anchorEnd, Long anchorSeriesId) {
     }
 
-    /** A period as stored. ownerId is the relationship it belongs to. */
-    public record Stored(Long id, Long ownerId, Long timelineSeriesId, StoredBound start, StoredBound end) {
+    /** What a period belongs to: a link between elements, a character relationship or a containment. */
+    public enum Owner {
+        ELEMENT_LINK("element_link_id"),
+        CHARACTER_RELATIONSHIP("character_relationship_id"),
+        LOCATION_CONTAINMENT("location_containment_id");
+
+        private final String column;
+
+        Owner(String column) {
+            this.column = column;
+        }
+    }
+
+    /** A period as stored. owner and ownerId say which relationship it belongs to. */
+    public record Stored(Long id, Owner owner, Long ownerId, Long timelineSeriesId, StoredBound start, StoredBound end) {
     }
 
     /** An event a bound can follow. */
@@ -50,19 +64,19 @@ public class RelationshipPeriodRepository {
                                 Long seriesId) {
     }
 
-    private static final String SELECT = "SELECT p.id, p.element_link_id, p.timeline_series_id, "
+    private static final String SELECT = "SELECT p.id, p.element_link_id, p.character_relationship_id, p.location_containment_id, p.timeline_series_id, "
             + boundColumns("start") + ", " + boundColumns("end")
             + " FROM relationship_periods p " + boundJoins("start") + " " + boundJoins("end");
 
     private final DatabaseClient db;
 
-    /** The periods of many links between elements, keyed by link id. Links without one are left out. */
-    public Mono<Map<Long, Stored>> findByElementLinks(Collection<Long> linkIds) {
-        if (linkIds.isEmpty()) {
+    /** The periods of many relationships of one sort, keyed by their ids. Those without one are left out. */
+    public Mono<Map<Long, Stored>> findByOwners(Owner owner, Collection<Long> ownerIds) {
+        if (ownerIds.isEmpty()) {
             return Mono.just(Map.of());
         }
-        return db.sql(SELECT + " WHERE p.element_link_id IN (:ids)")
-                .bind("ids", linkIds)
+        return db.sql(SELECT + " WHERE p." + owner.column + " IN (:ids)")
+                .bind("ids", ownerIds)
                 .map(RelationshipPeriodRepository::read)
                 .all()
                 .collectMap(Stored::ownerId);
@@ -90,21 +104,26 @@ public class RelationshipPeriodRepository {
                 .map(row -> row.get("id", Long.class)).all();
     }
 
-    public Mono<Void> insertForElementLink(Long linkId, PeriodValues period) {
-        DatabaseClient.GenericExecuteSpec spec = db.sql("INSERT INTO relationship_periods (element_link_id, timeline_series_id, "
+    public Mono<Void> insert(Owner owner, Long ownerId, PeriodValues period) {
+        DatabaseClient.GenericExecuteSpec spec = db.sql("INSERT INTO relationship_periods (" + owner.column + ", timeline_series_id, "
                         + "start_type, start_day, start_event_id, start_chapter_id, start_edge, start_offset, "
                         + "end_type, end_day, end_event_id, end_chapter_id, end_edge, end_offset) VALUES (:owner, :timeline, "
                         + ":start_type, :start_day, :start_event_id, :start_chapter_id, :start_edge, :start_offset, "
                         + ":end_type, :end_day, :end_event_id, :end_chapter_id, :end_edge, :end_offset)")
-                .bind("owner", linkId);
+                .bind("owner", ownerId);
         spec = Bind.nullable(spec, "timeline", period.timelineSeriesId(), Long.class);
         spec = bindBound(spec, "start", period.start());
         spec = bindBound(spec, "end", period.end());
         return spec.then();
     }
 
-    public Mono<Void> deleteForElementLink(Long linkId) {
-        return db.sql("DELETE FROM relationship_periods WHERE element_link_id = :id").bind("id", linkId).then();
+    public Mono<Void> delete(Owner owner, Long ownerId) {
+        return db.sql("DELETE FROM relationship_periods WHERE " + owner.column + " = :id").bind("id", ownerId).then();
+    }
+
+    /** Replaces the relationship's period with the one given, or with none. */
+    public Mono<Void> replace(Owner owner, Long ownerId, Optional<PeriodValues> period) {
+        return delete(owner, ownerId).then(period.map(values -> insert(owner, ownerId, values)).orElse(Mono.empty()));
     }
 
     /** Replaces one bound of a period ("start" or "end"); null makes it open. */
@@ -179,7 +198,16 @@ public class RelationshipPeriodRepository {
     }
 
     private static Stored read(Readable row) {
-        return new Stored(row.get("id", Long.class), row.get("element_link_id", Long.class),
+        Owner owner = null;
+        Long ownerId = null;
+        for (Owner candidate : Owner.values()) {
+            Long id = row.get(candidate.column, Long.class);
+            if (id != null) {
+                owner = candidate;
+                ownerId = id;
+            }
+        }
+        return new Stored(row.get("id", Long.class), owner, ownerId,
                 row.get("timeline_series_id", Long.class), readBound(row, "start"), readBound(row, "end"));
     }
 

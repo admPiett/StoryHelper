@@ -1,20 +1,19 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
-import { AlertTriangle, CalendarClock, Plus, X } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { PeriodEditor } from '@/components/elements/PeriodEditor'
-import { useCalendar } from '@/hooks/useCalendars'
+import { PeriodLine } from '@/components/elements/PeriodLine'
 import type { ElementKind, ElementSummary, LinkedElement, LinkRequest, NewLinkRequest } from '@/lib/api'
 import { elementApi, extractApiError, linkApi } from '@/lib/api'
 import { KINDS, typeLabel } from '@/lib/kinds'
 import type { LinkSide } from '@/lib/links'
 import { linkSides } from '@/lib/links'
-import { periodText, periodToRequest } from '@/lib/periods'
+import { periodToRequest } from '@/lib/periods'
 
 /** The element whose links are shown. */
 export interface LinkedFrom {
@@ -263,9 +262,7 @@ function LinkRow({
 }) {
   const other = KINDS[side.other]
   const [notes, setNotes] = useState(link.notes ?? '')
-  const [editingPeriod, setEditingPeriod] = useState(false)
   const notesId = useId()
-  const calendar = useCalendar(link.period?.timelineSeriesId)
   const meta = typeLabel(link.kind, link.type)
 
   // Saving the role or notes sends the period back, so it's kept. Errors are shown, then passed on.
@@ -306,43 +303,13 @@ function LinkRow({
         </Button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <CalendarClock className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-        <span className={link.period ? undefined : 'text-muted-foreground'}>{periodText(link.period, calendar)}</span>
-        {link.period?.endsBeforeStart && (
-          <span className="flex items-center gap-1 text-destructive">
-            <AlertTriangle className="h-4 w-4" aria-hidden="true" /> Ends before it starts
-          </span>
-        )}
-        {!editingPeriod && (
-          <Button
-            variant="link"
-            size="sm"
-            className="h-auto p-0"
-            onClick={() => setEditingPeriod(true)}
-            aria-label={`${link.period ? 'Change' : 'Set'} when ${link.name} is linked`}
-          >
-            {link.period ? 'Change when' : 'Set when'}
-          </Button>
-        )}
-      </div>
-
-      {editingPeriod && (
-        <PeriodEditor
-          pairLabel={`${element.name} and ${link.name}`}
-          sharedSeriesIds={link.sharedSeriesIds}
-          initial={periodToRequest(link.period)}
-          onCancel={() => setEditingPeriod(false)}
-          onSave={async (period) => {
-            try {
-              await save({ period })
-              setEditingPeriod(false)
-            } catch {
-              // The error is shown; the editor stays open to fix it.
-            }
-          }}
-        />
-      )}
+      <PeriodLine
+        period={link.period}
+        sharedSeriesIds={link.sharedSeriesIds}
+        pairLabel={`${element.name} and ${link.name}`}
+        subject={`${link.name} is linked`}
+        onSave={(period) => save({ period })}
+      />
 
       <div>
         <Label htmlFor={notesId} className="sr-only">

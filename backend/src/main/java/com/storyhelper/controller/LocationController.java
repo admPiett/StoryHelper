@@ -1,5 +1,6 @@
 package com.storyhelper.controller;
 
+import com.storyhelper.dto.ContainmentRequest;
 import com.storyhelper.dto.LocationAssociationResponse;
 import com.storyhelper.dto.LocationContainmentResponse;
 import com.storyhelper.dto.LocationCycleCheckResponse;
@@ -75,8 +76,21 @@ public class LocationController {
 
     @PostMapping("/{id}/contained/{childId}")
     @ResponseStatus(HttpStatus.CREATED)
-    public Mono<LocationContainmentResponse> addContainedLocation(@PathVariable Long id, @PathVariable Long childId) {
-        return locationService.addContainedLocation(id, childId);
+    public Mono<LocationContainmentResponse> addContainedLocation(@PathVariable Long id, @PathVariable Long childId,
+                                                                  @RequestBody(required = false) ContainmentRequest request) {
+        return locationService.addContainedLocation(id, childId, request);
+    }
+
+    @PutMapping("/containment/{containmentId}")
+    public Mono<LocationContainmentResponse> updateContainment(@PathVariable Long containmentId,
+                                                               @RequestBody(required = false) ContainmentRequest request) {
+        return locationService.updateContainment(containmentId, request);
+    }
+
+    @DeleteMapping("/containment/{containmentId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public Mono<Void> removeContainment(@PathVariable Long containmentId) {
+        return locationService.removeContainment(containmentId);
     }
 
     @DeleteMapping("/{id}/contained/{childId}")

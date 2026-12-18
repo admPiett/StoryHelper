@@ -16,8 +16,6 @@ public interface LocationContainmentRepository extends R2dbcRepository<LocationC
     @Query("SELECT * FROM location_containment WHERE child_location_id = :childLocationId")
     Flux<LocationContainment> findByChildLocationId(Long childLocationId);
 
-    @Query("SELECT COUNT(*) FROM location_containment WHERE parent_location_id = :parentLocationId AND child_location_id = :childLocationId")
-    Mono<Long> countByParentLocationIdAndChildLocationId(Long parentLocationId, Long childLocationId);
 
     @Query("DELETE FROM location_containment WHERE parent_location_id = :parentLocationId AND child_location_id = :childLocationId")
     Mono<Void> deleteByParentLocationIdAndChildLocationId(Long parentLocationId, Long childLocationId);

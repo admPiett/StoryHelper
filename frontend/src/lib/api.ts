@@ -19,6 +19,10 @@ export interface RelationshipDetail {
   relatedCharacterId: number
   relatedCharacterName: string
   relationshipType: string
+  /** When the relationship is true; none means always. */
+  period?: Period
+  /** The series both characters are in: the timelines the period can be on. */
+  sharedSeriesIds: number[]
 }
 
 export interface Character {
@@ -56,6 +60,13 @@ export interface CharacterRequest {
 export interface RelationshipRequest {
   targetCharacterId: number
   relationshipType: string
+  period?: PeriodRequest
+}
+
+/** A change to a character relationship: its type and period both replace what was there. */
+export interface RelationshipChangeRequest {
+  relationshipType: string
+  period?: PeriodRequest
 }
 
 export type NavigationNextStep = 'BOOK_DIRECT' | 'BOOK_SELECT'
@@ -119,9 +130,18 @@ export interface LocationAssociationItem {
   title: string
 }
 
+/** A location's parent or contained location, with the containment between them. */
+export interface ContainedLocation extends LocationSummary {
+  containmentId: number
+  /** When the containment is true; none means always. */
+  period?: Period
+  /** The series both locations are in: the timelines the period can be on. */
+  sharedSeriesIds: number[]
+}
+
 export interface LocationDetail extends LocationSummary {
-  containedLocations: LocationSummary[]
-  parentLocations: LocationSummary[]
+  containedLocations: ContainedLocation[]
+  parentLocations: ContainedLocation[]
   associatedSeries: LocationAssociationItem[]
   associatedBooks: LocationAssociationItem[]
   createdAt: string
@@ -252,6 +272,8 @@ export interface LocationContainment {
   parentLocation: LocationSummary
   childLocation: LocationSummary
   createdAt: string
+  period?: Period
+  sharedSeriesIds: number[]
 }
 
 export interface LocationCycleCheck {
@@ -488,6 +510,8 @@ export const characterApi = {
   delete: (id: number) => api.delete(`/characters/${id}`),
   addRelationship: (id: number, data: RelationshipRequest) =>
     api.post<Character>(`/characters/${id}/relationships`, data),
+  updateRelationship: (relationshipId: number, data: RelationshipChangeRequest) =>
+    api.put<Character>(`/characters/relationships/${relationshipId}`, data),
   removeRelationship: (relationshipId: number) =>
     api.delete(`/characters/relationships/${relationshipId}`),
   associateToBook: (characterId: number, bookId: number) =>
@@ -629,11 +653,15 @@ export const locationApi = {
   update: (id: number, data: LocationRequest) => api.put<LocationDetail>(`/locations/${id}`, data),
   delete: (id: number) => api.delete(`/locations/${id}`),
   getContained: (id: number, page = 0, size = 50) =>
-    api.get<PaginatedResponse<LocationSummary>>(`/locations/${id}/contained`, { params: { page, size } }),
-  addContained: (parentId: number, childId: number) =>
-    api.post<LocationContainment>(`/locations/${parentId}/contained/${childId}`),
+    api.get<PaginatedResponse<ContainedLocation>>(`/locations/${id}/contained`, { params: { page, size } }),
+  addContained: (parentId: number, childId: number, period?: PeriodRequest) =>
+    api.post<LocationContainment>(`/locations/${parentId}/contained/${childId}`, period ? { period } : undefined),
+  /** Removes every containment of the child in the parent, whatever their periods. */
   removeContained: (parentId: number, childId: number) =>
     api.delete(`/locations/${parentId}/contained/${childId}`),
+  updateContainment: (containmentId: number, period?: PeriodRequest) =>
+    api.put<LocationContainment>(`/locations/containment/${containmentId}`, { period }),
+  removeContainment: (containmentId: number) => api.delete(`/locations/containment/${containmentId}`),
   wouldCreateCycle: (parentId: number, childId: number) =>
     api.get<LocationCycleCheck>(`/locations/${parentId}/would-create-cycle`, { params: { childId } }),
   addSeriesAssociation: (locationId: number, seriesId: number) =>

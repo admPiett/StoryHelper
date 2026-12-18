@@ -2,7 +2,7 @@
 
 **Feature Branch**: `011-timed-relationships`  
 **Created**: 2026-12-18  
-**Status**: Phase 1 done; phases 2 and 3 not started  
+**Status**: Phases 1 and 2 done; phase 3 not started  
 **Input**: User description: "I want to allow relationships between entities to exist only for some period of time. For example, a character might live at a location but then move to another location. Here is the tricky part - I want to be able to define that time period in multiple different ways. I want to be able to set the dates directly on the relationship itself, either relative or absolute timing. I also want to be able to have it be determinded my the date of another entity - for example an event or a chapter."
 
 ## Clarifications
@@ -120,9 +120,17 @@ As built:
 - A bound whose event or chapter disappears without being frozen (which shouldn't happen) reads as open.
 - Links are listed by kind, role, name, and then by when each starts.
 
-### Phase 2: character relationships and location containment
+### Phase 2: character relationships and location containment (done)
 
 - Periods on both, repeats in containment, and the editor in the relationship manager and the location containment pane.
+
+As built:
+
+- `relationship_periods` gets `character_relationship_id` and `location_containment_id`, like `element_link_id`, and a check that each period belongs to exactly one relationship (`V4__relationship_and_containment_periods.sql`). `location_containment` loses its unique parent and child pair.
+- Character relationships: `POST /api/characters/{id}/relationships` takes an optional `period`, and `PUT /api/characters/relationships/{id}` changes a relationship's type and period (`{ relationshipType, period }`), returning the source character. Each relationship has its `period` and `sharedSeriesIds`, and they're listed by the other character's name, then type, then when each starts.
+- Containment: `POST /api/locations/{id}/contained/{childId}` takes an optional body `{ period }`. `PUT` and `DELETE` on `/api/locations/containment/{containmentId}` change or remove one containment. `DELETE /api/locations/{id}/contained/{childId}` stays and removes every containment of the pair. A location's parents and contained locations each have `containmentId`, `period` and `sharedSeriesIds`, listed by name, then when each starts.
+- Character relationships and containment have no notes, so when an event or chapter their bound follows is deleted before it had a day, the bound just becomes open.
+- The period sentence, warning, **Set when** button and editor are one component, `PeriodLine`, shared by links, relationships and containment. The containment pane offers locations already inside, since a pair can repeat.
 
 ### Phase 3: "as of" on element pages
 

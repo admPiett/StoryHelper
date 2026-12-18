@@ -4,6 +4,9 @@ import com.storyhelper.dto.CharacterRequest;
 import com.storyhelper.dto.MentionSourceType;
 import com.storyhelper.dto.CharacterResponse;
 import com.storyhelper.dto.CharacterResponse.RelationshipDetail;
+import com.storyhelper.dto.PeriodDtos.Period;
+import com.storyhelper.dto.PeriodDtos.PeriodRequest;
+import com.storyhelper.dto.RelationshipChangeRequest;
 import com.storyhelper.dto.RelationshipRequest;
 import com.storyhelper.exception.CrossSeriesAssociationException;
 import com.storyhelper.model.Character;
@@ -11,6 +14,11 @@ import com.storyhelper.model.CharacterRelationship;
 import com.storyhelper.model.ElementKind;
 import com.storyhelper.repository.CharacterRelationshipRepository;
 import com.storyhelper.repository.CharacterRepository;
+import com.storyhelper.repository.ElementSeriesRepository;
+import com.storyhelper.repository.RelationshipPeriodRepository;
+import com.storyhelper.repository.RelationshipPeriodRepository.Owner;
+import com.storyhelper.repository.RelationshipPeriodRepository.PeriodValues;
+import com.storyhelper.repository.StoryElementRepository;
 import com.storyhelper.repository.SeriesRepository;
 import com.storyhelper.repository.StoryLink;
 import com.storyhelper.repository.StoryLinkRepository;
@@ -22,7 +30,12 @@ import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -33,6 +46,10 @@ public class CharacterService {
         private final SeriesRepository seriesRepository;
         private final StoryLinkRepository storyLinkRepository;
                 private final MentionService mentionService;
+    private final StoryElementRepository elements;
+    private final ElementSeriesRepository seriesLinks;
+    private final RelationshipPeriodRepository periods;
+    private final PeriodService periodService;
 
     public Flux<CharacterResponse> getAllCharacters() {
         return characterRepository.findAll()
@@ -144,10 +161,39 @@ public class CharacterService {
                                     .targetCharacterId(request.getTargetCharacterId())
                                     .relationshipType(request.getRelationshipType())
                                     .build();
-                            return relationshipRepository.save(relationship);
+                            return checkPeriod(request.getPeriod(), sourceId, target.getId())
+                                    .flatMap(period -> relationshipRepository.save(relationship)
+                                            .flatMap(saved -> periods.replace(Owner.CHARACTER_RELATIONSHIP, saved.getId(), period)));
                         })
                 )
-                .flatMap(saved -> getCharacterById(sourceId));
+                .then(Mono.defer(() -> getCharacterById(sourceId)));
+    }
+
+    /**
+     * Changes a relationship's type and period; a missing period makes it always true. 404 if there's
+     * no such relationship; 400 for a period that doesn't check out. Returns the source character.
+     */
+    @Transactional
+    public Mono<CharacterResponse> updateRelationship(Long relationshipId, RelationshipChangeRequest request) {
+        return relationshipRepository.findById(relationshipId)
+                .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Relationship not found with id: " + relationshipId)))
+                .flatMap(rel -> checkPeriod(request.getPeriod(), rel.getSourceCharacterId(), rel.getTargetCharacterId())
+                        .flatMap(period -> {
+                            rel.setRelationshipType(request.getRelationshipType().trim());
+                            return relationshipRepository.save(rel)
+                                    .then(periods.replace(Owner.CHARACTER_RELATIONSHIP, relationshipId, period));
+                        })
+                        .then(Mono.defer(() -> getCharacterById(rel.getSourceCharacterId()))));
+    }
+
+    private Mono<Optional<PeriodValues>> checkPeriod(PeriodRequest period, Long sourceId, Long targetId) {
+        if (period == null || (period.start() == null && period.end() == null)) {
+            return Mono.just(Optional.empty());
+        }
+        return elements.findById(sourceId)
+                .zipWith(elements.findById(targetId))
+                .flatMap(pair -> periodService.check(period, pair.getT1(), pair.getT2()));
     }
 
     @Transactional
@@ -160,9 +206,13 @@ public class CharacterService {
 
     // --- Private helpers ---
 
+    /**
+     * The character with the relationships it's the source of, each with its period: by the other
+     * character's name, then type, then when each starts.
+     */
     private Mono<CharacterResponse> enrichWithRelationships(Character character) {
         return relationshipRepository.findBySourceCharacterId(character.getId())
-                .flatMap(rel -> characterRepository.findById(rel.getTargetCharacterId())
+                .concatMap(rel -> characterRepository.findById(rel.getTargetCharacterId())
                         .filter(target -> target.getSeriesId() != null
                                 && target.getSeriesId().equals(character.getSeriesId()))
                         .map(target -> RelationshipDetail.builder()
@@ -172,7 +222,35 @@ public class CharacterService {
                                 .relationshipType(rel.getRelationshipType())
                                 .build()))
                 .collectList()
+                .flatMap(relationships -> {
+                    if (relationships.isEmpty()) {
+                        return Mono.just(relationships);
+                    }
+                    Set<Long> characterIds = new HashSet<>();
+                    characterIds.add(character.getId());
+                    relationships.forEach(rel -> characterIds.add(rel.getRelatedCharacterId()));
+                    return periodService.periodsOf(Owner.CHARACTER_RELATIONSHIP,
+                                    relationships.stream().map(RelationshipDetail::getRelationshipId).toList())
+                            .zipWith(seriesLinks.findSeriesIds(characterIds))
+                            .map(found -> {
+                                for (RelationshipDetail rel : relationships) {
+                                    rel.setPeriod(found.getT1().get(rel.getRelationshipId()));
+                                    rel.setSharedSeriesIds(PeriodService.shared(found.getT2(), character.getId(), rel.getRelatedCharacterId()));
+                                }
+                                return relationships.stream()
+                                        .sorted(Comparator.comparing(RelationshipDetail::getRelatedCharacterName, String.CASE_INSENSITIVE_ORDER)
+                                                .thenComparing(RelationshipDetail::getRelationshipType, String.CASE_INSENSITIVE_ORDER)
+                                                .thenComparing(CharacterService::startDay, Comparator.nullsFirst(Comparator.naturalOrder()))
+                                                .thenComparing(RelationshipDetail::getRelationshipId))
+                                        .toList();
+                            });
+                })
                 .map(relationships -> toResponse(character, relationships));
+    }
+
+    private static Integer startDay(RelationshipDetail rel) {
+        Period period = rel.getPeriod();
+        return period == null || period.start() == null ? null : period.start().resolvedDay();
     }
 
     private CharacterResponse toResponse(Character character, List<RelationshipDetail> relationships) {

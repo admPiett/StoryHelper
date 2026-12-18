@@ -21,7 +21,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { extractApiError, type Location, type LocationDetail, locationApi } from '@/lib/api'
+import { PeriodLine } from '@/components/elements/PeriodLine'
+import {
+  type ContainedLocation,
+  extractApiError,
+  type Location,
+  type LocationDetail,
+  locationApi,
+  type PeriodRequest,
+} from '@/lib/api'
 
 interface LocationContainmentManagerProps {
   location: LocationDetail
@@ -39,14 +47,10 @@ export function LocationContainmentManager({
   const [isChecking, setIsChecking] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
 
-  const directChildIds = useMemo(
-    () => new Set(location.containedLocations.map((item) => item.id)),
-    [location.containedLocations],
-  )
-
+  // A location can be inside another more than once, for different periods, so ones already inside are offered too.
   const availableChildren = useMemo(
-    () => availableLocations.filter((candidate) => candidate.id !== location.id && !directChildIds.has(candidate.id)),
-    [availableLocations, directChildIds, location.id],
+    () => availableLocations.filter((candidate) => candidate.id !== location.id),
+    [availableLocations, location.id],
   )
 
   useEffect(() => {
@@ -110,9 +114,9 @@ export function LocationContainmentManager({
     }
   }
 
-  const handleRemoveChild = async (childId: number) => {
+  const handleRemove = async (item: ContainedLocation) => {
     try {
-      await locationApi.removeContained(location.id, childId)
+      await locationApi.removeContainment(item.containmentId)
       await onUpdated(location.id)
       toast.success('Containment removed')
     } catch (error) {
@@ -120,13 +124,14 @@ export function LocationContainmentManager({
     }
   }
 
-  const handleRemoveParent = async (parentId: number) => {
+  // Errors are shown, then passed on to keep the period editor open.
+  const handleSavePeriod = async (item: ContainedLocation, period: PeriodRequest | undefined) => {
     try {
-      await locationApi.removeContained(parentId, location.id)
+      await locationApi.updateContainment(item.containmentId, period)
       await onUpdated(location.id)
-      toast.success('Containment removed')
     } catch (error) {
-      toast.error(extractApiError(error, 'Failed to remove containment'))
+      toast.error(extractApiError(error, "Couldn't save when the containment is true"))
+      throw error
     }
   }
 
@@ -142,36 +147,42 @@ export function LocationContainmentManager({
           ) : (
             <div className="space-y-2">
               {location.containedLocations.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-center justify-between rounded-lg border bg-muted/40 px-3 py-2"
-                >
-                  <div className="text-sm text-muted-foreground">
-                    <span className="font-medium text-foreground">{item.name}</span>
-                    {' '}
-                    <span>· {item.type}</span>
+                <div key={item.containmentId} className="space-y-2 rounded-lg border bg-muted/40 px-3 py-2">
+                  <div className="flex items-center justify-between">
+                    <div className="text-sm text-muted-foreground">
+                      <span className="font-medium text-foreground">{item.name}</span>
+                      {' '}
+                      <span>· {item.type}</span>
+                    </div>
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Remove ${item.name} from inside ${location.name}`}>
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>Remove containment?</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            Remove {item.name} from inside {location.name}?
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                          <AlertDialogAction onClick={() => handleRemove(item)}>
+                            Remove
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
                   </div>
-                  <AlertDialog>
-                    <AlertDialogTrigger asChild>
-                      <Button variant="ghost" size="icon" className="h-8 w-8">
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogHeader>
-                        <AlertDialogTitle>Remove containment?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                          Remove {item.name} from inside {location.name}?
-                        </AlertDialogDescription>
-                      </AlertDialogHeader>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => handleRemoveChild(item.id)}>
-                          Remove
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
+                  <PeriodLine
+                    period={item.period}
+                    sharedSeriesIds={item.sharedSeriesIds ?? []}
+                    pairLabel={`${location.name} and ${item.name}`}
+                    subject={`${item.name} is inside ${location.name}`}
+                    onSave={(period) => handleSavePeriod(item, period)}
+                  />
                 </div>
               ))}
             </div>
@@ -214,36 +225,42 @@ export function LocationContainmentManager({
         ) : (
           <div className="space-y-2">
             {location.parentLocations.map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between rounded-lg border bg-muted/40 px-3 py-2"
-              >
-                <div className="text-sm text-muted-foreground">
-                  <span className="font-medium text-foreground">{item.name}</span>
-                  {' '}
-                  <span>· {item.type}</span>
+              <div key={item.containmentId} className="space-y-2 rounded-lg border bg-muted/40 px-3 py-2">
+                <div className="flex items-center justify-between">
+                  <div className="text-sm text-muted-foreground">
+                    <span className="font-medium text-foreground">{item.name}</span>
+                    {' '}
+                    <span>· {item.type}</span>
+                  </div>
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Remove ${location.name} from inside ${item.name}`}>
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Remove containment?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          Remove {location.name} from inside {item.name}?
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={() => handleRemove(item)}>
+                          Remove
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
                 </div>
-                <AlertDialog>
-                  <AlertDialogTrigger asChild>
-                    <Button variant="ghost" size="icon" className="h-8 w-8">
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>Remove containment?</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        Remove {location.name} from inside {item.name}?
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>Cancel</AlertDialogCancel>
-                      <AlertDialogAction onClick={() => handleRemoveParent(item.id)}>
-                        Remove
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
+                <PeriodLine
+                  period={item.period}
+                  sharedSeriesIds={item.sharedSeriesIds ?? []}
+                  pairLabel={`${item.name} and ${location.name}`}
+                  subject={`${location.name} is inside ${item.name}`}
+                  onSave={(period) => handleSavePeriod(item, period)}
+                />
               </div>
             ))}
           </div>

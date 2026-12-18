@@ -1,5 +1,7 @@
 package com.storyhelper.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.storyhelper.dto.PeriodDtos.Period;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -34,6 +36,17 @@ public class LocationDetailResponse {
         private String name;
         private String description;
         private String type;
+
+        /** In a location's parents and contained locations: the containment, and when it's true. */
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        private Long containmentId;
+
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        private Period period;
+
+        /** The series both locations are in: the timelines the containment's period can be on. */
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        private List<Long> sharedSeriesIds;
     }
 
     @Data

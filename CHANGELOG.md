@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-18 - Relationships Over Time, phase 2 (Feature 011)
+
+### Added
+- **Character relationships can have a period.** In **Manage Relationships**, each relationship is its own row with when it's true and **Set when**, using the same editor as links: "Bilbo is guardian of Frodo, from the end of “Party” (day 4) until day 30".
+- **A location's place inside another can have a period.** In the location's containment pane, each contained location and each location it's inside shows when that's true, with **Set when**.
+- **A location can be inside another more than once**, each time with its own period, and a character can have the same relationship with another more than once. Containment still refuses cycles, whatever the periods.
+
+### Changed
+- `POST /api/characters/{id}/relationships` takes an optional `period`, and `PUT /api/characters/relationships/{id}` changes a relationship's type and period. Each relationship has its `period` (left out when always true) and `sharedSeriesIds`.
+- `POST /api/locations/{id}/contained/{childId}` takes an optional body `{ period }`, and `PUT` and `DELETE` on `/api/locations/containment/{containmentId}` change or remove one containment. A location's `parentLocations` and `containedLocations` each have `containmentId`, `period` and `sharedSeriesIds`. `DELETE /api/locations/{id}/contained/{childId}` now removes every containment of the pair.
+- Relationships are listed by the other character's name, then type, then when each starts; containment by name, then when each starts.
+- Deleting an event or chapter that a relationship's or containment's bound follows keeps the day it fell on. If it had no day, the bound becomes open (these have no notes to say what it followed).
+
+### Upgrading
+- The backend migrates existing databases itself (`V4__relationship_and_containment_periods.sql`): existing relationships and containment have no period.
+
+### Validation
+- Backend: `mvn test` PASS (137 tests, 0 failures), including new tests for relationship and containment periods, repeated containment, cycles, deleting what a bound follows, and the new endpoints.
+- Frontend: `tsc` PASS, `vitest` PASS (30 files, 87 tests), including new tests for the relationship manager and the containment pane, `vite build` PASS, ESLint shows only the 5 existing problems.
+
 ## 2026-12-18 - Relationships Over Time, phase 1 (Feature 011)
 
 ### Added

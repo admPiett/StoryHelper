@@ -3,6 +3,7 @@ package com.storyhelper.controller;
 import com.storyhelper.dto.CharacterRequest;
 import com.storyhelper.dto.MentionReference;
 import com.storyhelper.dto.CharacterResponse;
+import com.storyhelper.dto.RelationshipChangeRequest;
 import com.storyhelper.dto.RelationshipRequest;
 import com.storyhelper.service.CharacterService;
 import jakarta.validation.Valid;
@@ -68,6 +69,13 @@ public class CharacterController {
             @PathVariable Long id,
             @Valid @RequestBody RelationshipRequest request) {
         return characterService.addRelationship(id, request);
+    }
+
+    @PutMapping("/relationships/{relationshipId}")
+    public Mono<CharacterResponse> updateRelationship(
+            @PathVariable Long relationshipId,
+            @Valid @RequestBody RelationshipChangeRequest request) {
+        return characterService.updateRelationship(relationshipId, request);
     }
 
     @DeleteMapping("/relationships/{relationshipId}")

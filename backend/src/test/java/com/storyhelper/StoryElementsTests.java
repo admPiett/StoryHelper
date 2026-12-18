@@ -88,7 +88,7 @@ class StoryElementsTests {
     @Test
     void flywayBuiltTheSchemaAndLoadedTheSampleData() {
         MigrationInfo[] applied = flyway.info().applied();
-        assertThat(applied).extracting(MigrationInfo::getDescription).containsExactly("story elements", "link roles", "relationship periods", "sample data");
+        assertThat(applied).extracting(MigrationInfo::getDescription).containsExactly("story elements", "link roles", "relationship periods", "relationship and containment periods", "sample data");
         assertThat(applied).allMatch(info -> info.getState().isApplied() && !info.getState().isFailed());
     }
 
@@ -118,7 +118,7 @@ class StoryElementsTests {
                 + " VALUES (:a, :b, 'BEFORE', CURRENT_TIMESTAMP)", party, ring), "fk_event_relationships_target");
 
         // The services answer as if there were no such element.
-        expectStatus(locationService.addContainedLocation(shire, frodo), HttpStatus.NOT_FOUND, "Location not found with id: " + frodo);
+        expectStatus(locationService.addContainedLocation(shire, frodo, null), HttpStatus.NOT_FOUND, "Location not found with id: " + frodo);
         expectStatus(relationshipService.addRelationship(party, EventRelationshipRequest.builder()
                 .kind(EventRelationKind.BEFORE).targetEventId(ring).build()), HttpStatus.NOT_FOUND, "Event not found with id: " + ring);
     }
@@ -410,8 +410,8 @@ class StoryElementsTests {
         Long region = location("Eriador " + UUID.randomUUID(), List.of(s.seriesId));
         Long town = location("Bree " + UUID.randomUUID(), List.of());
         Long inn = location("Inn " + UUID.randomUUID(), List.of());
-        locationService.addContainedLocation(region, town).block();
-        locationService.addContainedLocation(town, inn).block();
+        locationService.addContainedLocation(region, town, null).block();
+        locationService.addContainedLocation(town, inn, null).block();
         chapterPageService.saveElement(s.chapterId, town, plain()).block();
         Long party = eventService.createEvent(EventRequest.builder().name("Party").type("Misc").build()).block().getId();
         linkService.create(party, new NewLinkRequest(town, null, null, null)).block();

@@ -22,8 +22,9 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
-import type { Character, RelationshipDetail } from '@/lib/api'
-import { characterApi } from '@/lib/api'
+import { PeriodLine } from '@/components/elements/PeriodLine'
+import type { Character, PeriodRequest, RelationshipDetail } from '@/lib/api'
+import { characterApi, extractApiError } from '@/lib/api'
 
 const RELATIONSHIP_TYPES = [
   'parent of',
@@ -61,6 +62,7 @@ export function RelationshipManager({ character, allCharacters, onUpdated }: Pro
   const [isAdding, setIsAdding] = useState(false)
 
   const availableCharacters = allCharacters.filter((c) => c.id !== character.id)
+  const characterName = displayName(character)
   const effectiveType = relationshipType === '__custom__' ? customType : relationshipType
 
   const handleAdd = async () => {
@@ -83,6 +85,20 @@ export function RelationshipManager({ character, allCharacters, onUpdated }: Pro
       toast.error('Failed to add relationship')
     } finally {
       setIsAdding(false)
+    }
+  }
+
+  // Saving a period sends the type back unchanged. Errors are shown, then passed on to keep the editor open.
+  const handleSavePeriod = async (rel: RelationshipDetail, period: PeriodRequest | undefined) => {
+    try {
+      const { data } = await characterApi.updateRelationship(rel.relationshipId, {
+        relationshipType: rel.relationshipType,
+        period,
+      })
+      onUpdated(data)
+    } catch (err) {
+      toast.error(extractApiError(err, `Couldn't save when ${rel.relatedCharacterName} is related`))
+      throw err
     }
   }
 
@@ -110,39 +126,50 @@ export function RelationshipManager({ character, allCharacters, onUpdated }: Pro
       {character.relationships.length === 0 ? (
         <p className="text-sm text-muted-foreground italic">No relationships defined yet.</p>
       ) : (
-        <div className="flex flex-wrap gap-2">
+        <ul className="divide-y rounded-lg border" aria-label="Relationships">
           {character.relationships.map((rel) => (
-            <div
-              key={rel.relationshipId}
-              className="flex items-center gap-1 bg-secondary rounded-full pl-3 pr-1 py-1"
-            >
-              <span className="text-sm">
-                <span className="text-muted-foreground">{rel.relationshipType}:</span>{' '}
-                <span className="font-medium">{rel.relatedCharacterName}</span>
-              </span>
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button variant="ghost" size="icon" className="h-5 w-5 rounded-full">
-                    <Trash2 className="h-3 w-3 text-muted-foreground" />
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Remove Relationship</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      Remove the "{rel.relationshipType}" relationship with{' '}
-                      {rel.relatedCharacterName}?
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction onClick={() => handleRemove(rel)}>Remove</AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            </div>
+            <li key={rel.relationshipId} className="space-y-2 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm">
+                  <span className="text-muted-foreground">{rel.relationshipType}:</span>{' '}
+                  <span className="font-medium">{rel.relatedCharacterName}</span>
+                </span>
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7"
+                      aria-label={`Remove ${rel.relationshipType} ${rel.relatedCharacterName}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-muted-foreground" />
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Remove Relationship</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Remove the "{rel.relationshipType}" relationship with{' '}
+                        {rel.relatedCharacterName}?
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction onClick={() => handleRemove(rel)}>Remove</AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </div>
+              <PeriodLine
+                period={rel.period}
+                sharedSeriesIds={rel.sharedSeriesIds ?? []}
+                pairLabel={`${characterName} and ${rel.relatedCharacterName}`}
+                subject={`${characterName} is ${rel.relationshipType} ${rel.relatedCharacterName}`}
+                onSave={(period) => handleSavePeriod(rel, period)}
+              />
+            </li>
           ))}
-        </div>
+        </ul>
       )}
 
       <div className="border rounded-lg p-4 space-y-3 bg-muted/30">
@@ -157,9 +184,7 @@ export function RelationshipManager({ character, allCharacters, onUpdated }: Pro
               <SelectContent>
                 {availableCharacters.map((c) => (
                   <SelectItem key={c.id} value={String(c.id)}>
-                    {[c.title, c.firstName, c.middleName, c.lastName]
-                      .filter(Boolean)
-                      .join(' ')}
+                    {displayName(c)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -199,4 +224,8 @@ export function RelationshipManager({ character, allCharacters, onUpdated }: Pro
       </div>
     </div>
   )
+}
+
+function displayName(c: Character) {
+  return [c.title, c.firstName, c.middleName, c.lastName].filter(Boolean).join(' ')
 }

@@ -102,7 +102,7 @@ export function PeriodEditor({ pairLabel, sharedSeriesIds, initial, onSave, onCa
   if (sharedSeriesIds.length === 0) {
     return (
       <div className="space-y-2 rounded-md border bg-muted/30 p-3 text-sm">
-        <p>{pairLabel} aren't in a series together, so there's no timeline to give this link a period on.</p>
+        <p>{pairLabel} aren't in a series together, so there's no timeline to give them a period on.</p>
         <Button type="button" variant="outline" size="sm" onClick={onCancel}>
           Close
         </Button>

@@ -24,14 +24,8 @@ public class LocationContainmentService {
         if (parentLocationId.equals(childLocationId)) {
             return Mono.error(new LocationValidationException("A location cannot be contained within itself"));
         }
-        return locationContainmentRepository.countByParentLocationIdAndChildLocationId(parentLocationId, childLocationId)
-                .flatMap(count -> {
-                    if (count != null && count > 0) {
-                        return Mono.error(new LocationValidationException("Containment relationship already exists"));
-                    }
-                    return Mono.empty();
-                })
-                .then(validateNoCycle(parentLocationId, childLocationId));
+        // A pair can be contained more than once, over different periods; cycles are refused whatever the periods.
+        return validateNoCycle(parentLocationId, childLocationId);
     }
 
     public Mono<Boolean> wouldCreateCycle(Long parentLocationId, Long childLocationId) {

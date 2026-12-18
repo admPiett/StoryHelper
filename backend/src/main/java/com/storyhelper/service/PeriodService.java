@@ -11,6 +11,7 @@ import com.storyhelper.repository.ElementLinkRepository;
 import com.storyhelper.repository.ElementSeriesRepository;
 import com.storyhelper.repository.RelationshipPeriodRepository;
 import com.storyhelper.repository.RelationshipPeriodRepository.BoundValues;
+import com.storyhelper.repository.RelationshipPeriodRepository.Owner;
 import com.storyhelper.repository.RelationshipPeriodRepository.PeriodValues;
 import com.storyhelper.repository.RelationshipPeriodRepository.Stored;
 import com.storyhelper.repository.RelationshipPeriodRepository.StoredBound;
@@ -23,7 +24,10 @@ import reactor.core.publisher.Mono;
 import reactor.util.function.Tuples;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -172,6 +176,23 @@ public class PeriodService {
 
     // --- Reading stored periods ---
 
+    /** The periods of many relationships of one sort, resolved and keyed by their ids. */
+    public Mono<Map<Long, Period>> periodsOf(Owner owner, Collection<Long> ownerIds) {
+        return periods.findByOwners(owner, ownerIds)
+                .map(found -> {
+                    Map<Long, Period> result = new HashMap<>();
+                    found.forEach((id, stored) -> result.put(id, toResponse(stored)));
+                    return result;
+                });
+    }
+
+    /** The series both elements are in, in id order: the timelines a period between them can be on. */
+    public static List<Long> shared(Map<Long, List<Long>> seriesIds, Long a, Long b) {
+        List<Long> shared = new ArrayList<>(seriesIds.getOrDefault(a, List.of()));
+        shared.retainAll(seriesIds.getOrDefault(b, List.of()));
+        return shared.stream().distinct().sorted().toList();
+    }
+
     /** A stored period with its bounds resolved. */
     public Period toResponse(Stored stored) {
         Bound start = toBound(stored.start(), stored.timelineSeriesId());
@@ -258,8 +279,9 @@ public class PeriodService {
         String what = (bound.type() == BoundType.EVENT ? "the event \"" + bound.name() + "\""
                 : "chapter " + bound.chapterNumber() + ", \"" + bound.name() + "\"");
         String note = "Its " + side + " followed " + what + ", which was deleted before it had a day.";
+        // Only links between elements have notes; other relationships just lose the bound.
         return periods.replaceBound(stored.id(), side, null)
-                .then(stored.ownerId() == null ? Mono.empty() : links.appendNote(stored.ownerId(), note));
+                .then(stored.owner() == Owner.ELEMENT_LINK ? links.appendNote(stored.ownerId(), note) : Mono.empty());
     }
 
     private static ResponseStatusException badRequest(String message) {

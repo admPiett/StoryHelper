@@ -10,7 +10,7 @@ import com.storyhelper.model.StoryElement;
 import com.storyhelper.repository.ElementLinkRepository;
 import com.storyhelper.repository.ElementSeriesRepository;
 import com.storyhelper.repository.RelationshipPeriodRepository;
-import com.storyhelper.repository.RelationshipPeriodRepository.PeriodValues;
+import com.storyhelper.repository.RelationshipPeriodRepository.Owner;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -28,7 +28,6 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -84,7 +83,7 @@ public class ElementLinkService {
                             Set<Long> elementIds = new HashSet<>();
                             elementIds.add(elementId);
                             others.forEach(other -> elementIds.add(other.id()));
-                            return periods.findByElementLinks(others.stream().map(ElementLinkRepository.Other::linkId).toList())
+                            return periods.findByOwners(Owner.ELEMENT_LINK, others.stream().map(ElementLinkRepository.Other::linkId).toList())
                                     .zipWith(seriesLinks.findSeriesIds(elementIds))
                                     .map(found -> {
                                         List<Long> own = found.getT2().getOrDefault(elementId, List.of());
@@ -136,7 +135,7 @@ public class ElementLinkService {
                         return sameSeries(element, other)
                                 .then(periodService.check(request.period(), element, other))
                                 .flatMap(period -> links.insert(sourceId, targetId, details.role(), details.notes())
-                                        .flatMap(linkId -> savePeriod(linkId, period)));
+                                        .flatMap(linkId -> periods.replace(Owner.ELEMENT_LINK, linkId, period)));
                     });
                 })
                 .then(Mono.defer(() -> linksOf(elementId)));
@@ -157,8 +156,7 @@ public class ElementLinkService {
                                 Details details = details(type, changes.role(), changes.notes());
                                 return periodService.check(changes.period(), locked.getT1(), locked.getT2())
                                         .flatMap(period -> links.update(linkId, details.role(), details.notes())
-                                                .then(periods.deleteForElementLink(linkId))
-                                                .then(savePeriod(linkId, period)));
+                                                .then(periods.replace(Owner.ELEMENT_LINK, linkId, period)));
                             });
                         }))
                 .then(Mono.defer(() -> linksOf(elementId)));
@@ -190,10 +188,6 @@ public class ElementLinkService {
     private static ElementLinkType typeBetween(StoryElement element, StoryElement other) {
         return ElementLinkType.between(element.kind(), other.kind())
                 .orElseThrow(() -> badRequest(element.kind().label() + "s can't be linked to " + other.kind().noun() + "s"));
-    }
-
-    private Mono<Void> savePeriod(Long linkId, Optional<PeriodValues> period) {
-        return period.map(values -> periods.insertForElementLink(linkId, values)).orElse(Mono.empty());
     }
 
     private static Integer startDay(LinkedElement link) {

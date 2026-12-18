@@ -1,5 +1,6 @@
 package com.storyhelper.dto;
 
+import com.storyhelper.dto.PeriodDtos.PeriodRequest;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
@@ -18,4 +19,7 @@ public class RelationshipRequest {
 
     @NotBlank(message = "Relationship type is required")
     private String relationshipType;
+
+    /** When the relationship is true; none means always. */
+    private PeriodRequest period;
 }

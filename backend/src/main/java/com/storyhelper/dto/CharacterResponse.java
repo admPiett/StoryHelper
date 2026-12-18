@@ -1,5 +1,7 @@
 package com.storyhelper.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.storyhelper.dto.PeriodDtos.Period;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -37,5 +39,12 @@ public class CharacterResponse {
         private Long relatedCharacterId;
         private String relatedCharacterName;
         private String relationshipType;
+
+        /** When the relationship is true; none means always. */
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        private Period period;
+
+        /** The series both characters are in: the timelines the period can be on. */
+        private List<Long> sharedSeriesIds;
     }
 }

@@ -120,7 +120,8 @@ The UI will be available at `http://localhost:5173`.
 | POST   | `/api/characters`                          | Create character               |
 | PUT    | `/api/characters/{id}`                     | Update character               |
 | DELETE | `/api/characters/{id}`                     | Delete character               |
-| POST   | `/api/characters/{id}/relationships`       | Add relationship               |
+| POST   | `/api/characters/{id}/relationships`       | Add relationship: `{ "targetCharacterId", "relationshipType", "period" }`; no period means always |
+| PUT    | `/api/characters/relationships/{relId}`    | Change a relationship: `{ "relationshipType", "period" }`, replacing both. Returns the source character |
 | DELETE | `/api/characters/relationships/{relId}`    | Remove relationship            |
 | POST   | `/api/characters/{charId}/books/{bookId}` | Associate character to book |
 | DELETE | `/api/characters/{charId}/books/{bookId}` | Remove character from book |
@@ -135,8 +136,10 @@ The UI will be available at `http://localhost:5173`.
 | PUT    | `/api/locations/{id}`                      | Update location |
 | DELETE | `/api/locations/{id}`                      | Delete location (removes containment/association links) |
 | GET    | `/api/locations/{id}/contained`            | List direct contained locations |
-| POST   | `/api/locations/{id}/contained/{childId}`  | Add containment link |
-| DELETE | `/api/locations/{id}/contained/{childId}`  | Remove containment link |
+| POST   | `/api/locations/{id}/contained/{childId}`  | Add containment link, with an optional body `{ "period" }`. A location can be inside another more than once, for different periods. 400 for a cycle, whatever the periods |
+| PUT    | `/api/locations/containment/{containmentId}` | Change a containment's period: `{ "period" }`; none means always |
+| DELETE | `/api/locations/containment/{containmentId}` | Remove one containment link |
+| DELETE | `/api/locations/{id}/contained/{childId}`  | Remove every containment link of the child in the parent |
 | GET    | `/api/locations/{id}/would-create-cycle`   | Validate whether a containment link would create a cycle |
 | POST   | `/api/locations/{id}/series/{seriesId}`    | Associate location to series |
 | DELETE | `/api/locations/{id}/series/{seriesId}`    | Remove location from series |
@@ -287,7 +290,7 @@ Characters, locations, events and objects can be linked to each other. Each one'
 
 ### Links over time
 
-A link can have a period: when it's true. Without one it's always true. Use **Set when** on a link to give it a **From** and an **Until**, each one of:
+A link can have a period: when it's true. Without one it's always true. So can a character relationship (in **Manage Relationships**) and a location being inside another (in the location's containment pane). Use **Set when** on any of them to give it a **From** and an **Until**, each one of:
 
 - the start or end of the story (left open);
 - a day, as a day number or, when the series has a calendar, a date;
@@ -299,7 +302,8 @@ An end tied to an event or chapter follows it: when the event or chapter moves, 
 - Both ends count: a link from day 10 to day 20 is true on both days.
 - A period can't be saved ending before it starts. If what it follows moves so that it does, the link shows "Ends before it starts".
 - Day ends move with the series when its day 0 moves, so their dates don't change.
-- Deleting an event, chapter or book that an end follows keeps the day the end fell on. If it had no day, the end becomes open and the link's notes say what it followed.
+- Deleting an event, chapter or book that an end follows keeps the day the end fell on. If it had no day, the end becomes open and the link's notes say what it followed. (Character relationships and containment have no notes, so their end just becomes open.)
+- A character can have the same relationship with another more than once, and a location can be inside another more than once, each with its own period. Containment still refuses cycles, whatever the periods.
 
 ---
 
@@ -336,7 +340,7 @@ What elements share:
 
 - **Places in the story.** `element_series`, `element_books` and `element_chapters` record which series, books and chapters an element is in. Book and chapter links have a role, a key flag and notes. `ElementPlacementService` keeps the rules from [Story Hierarchy](#story-hierarchy) for every kind.
 - **Links between elements.** `element_links` holds links between kinds, such as an object and its owner. Only the pairs listed in `ElementLinkType` can be linked, each with its own roles. A link is stored once, from the pair's source kind, and read from both ends; a pair can be linked more than once. `ElementLinkService` keeps the rules.
-- **Periods.** `relationship_periods` holds when a link is true: a timeline series and two bounds, each a day or an event or chapter with an edge and an offset. A period points at its link and is deleted with it. `PeriodService` checks, resolves and freezes them.
+- **Periods.** `relationship_periods` holds when a link, character relationship or containment is true: a timeline series and two bounds, each a day or an event or chapter with an edge and an offset. A period points at the one relationship it belongs to (`element_link_id`, `character_relationship_id` or `location_containment_id`) and is deleted with it. `PeriodService` checks, resolves and freezes them.
 - **Mentions.** `element_mentions` records the mentions in every description, each pointing at an element of any kind. `MentionResolver` finds the element a name means: in the description's own series first, then everywhere.
 - **Deleting.** Deleting an element deletes its `story_elements` row and the mentions in its description. The database then removes its details, places, links and relationships, and clears mentions of it.
 

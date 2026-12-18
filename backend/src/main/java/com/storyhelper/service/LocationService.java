@@ -1,5 +1,6 @@
 package com.storyhelper.service;
 
+import com.storyhelper.dto.ContainmentRequest;
 import com.storyhelper.dto.MentionSourceType;
 import com.storyhelper.dto.LocationAssociationResponse;
 import com.storyhelper.dto.LocationContainmentResponse;
@@ -8,6 +9,8 @@ import com.storyhelper.dto.LocationDetailResponse;
 import com.storyhelper.dto.LocationRequest;
 import com.storyhelper.dto.LocationResponse;
 import com.storyhelper.dto.PaginatedResponse;
+import com.storyhelper.dto.PeriodDtos.Period;
+import com.storyhelper.dto.PeriodDtos.PeriodRequest;
 import com.storyhelper.model.ElementKind;
 import com.storyhelper.model.Location;
 import com.storyhelper.model.LocationContainment;
@@ -15,6 +18,10 @@ import com.storyhelper.repository.BookRepository;
 import com.storyhelper.repository.ElementSeriesRepository;
 import com.storyhelper.repository.LocationContainmentRepository;
 import com.storyhelper.repository.LocationRepository;
+import com.storyhelper.repository.RelationshipPeriodRepository;
+import com.storyhelper.repository.RelationshipPeriodRepository.Owner;
+import com.storyhelper.repository.RelationshipPeriodRepository.PeriodValues;
+import com.storyhelper.repository.StoryElementRepository;
 import com.storyhelper.repository.SeriesRepository;
 import com.storyhelper.repository.StoryLink;
 import com.storyhelper.repository.StoryLinkRepository;
@@ -29,8 +36,14 @@ import reactor.core.publisher.Mono;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -52,6 +65,9 @@ public class LocationService {
     private final SeriesRepository seriesRepository;
     private final BookRepository bookRepository;
     private final MentionService mentionService;
+    private final StoryElementRepository elements;
+    private final RelationshipPeriodRepository periods;
+    private final PeriodService periodService;
 
     public Mono<PaginatedResponse<LocationResponse>> getLocations(Integer page, Integer size, Long seriesId, Long bookId, String type, String search) {
         int safePage = page == null || page < 0 ? 0 : page;
@@ -143,10 +159,8 @@ public class LocationService {
 
         return locationRepository.findById(locationId)
                 .switchIfEmpty(notFound(locationId))
-                .then(locationContainmentRepository.findByParentLocationId(locationId)
-                        .flatMap(link -> locationRepository.findById(link.getChildLocationId()))
-                        .map(this::toLocationSummary)
-                        .collectList())
+                .then(containmentSummaries(locationId,
+                        locationContainmentRepository.findByParentLocationId(locationId), LocationContainment::getChildLocationId))
                 .map(children -> {
                     int total = children.size();
                     int fromIndex = Math.min(safePage * safeSize, total);
@@ -165,25 +179,71 @@ public class LocationService {
                 });
     }
 
+    /**
+     * Puts a location inside another, with an optional period. A pair can be contained more than once,
+     * over different periods. 400 for a cycle, whatever the periods, or a period that doesn't check out.
+     */
     @Transactional
-    public Mono<LocationContainmentResponse> addContainedLocation(Long parentLocationId, Long childLocationId) {
+    public Mono<LocationContainmentResponse> addContainedLocation(Long parentLocationId, Long childLocationId, ContainmentRequest request) {
+        PeriodRequest period = request == null ? null : request.period();
         return Mono.zip(
                         locationRepository.findById(parentLocationId).switchIfEmpty(notFound(parentLocationId)),
                         locationRepository.findById(childLocationId).switchIfEmpty(notFound(childLocationId))
                 )
                 .flatMap(tuple -> locationContainmentService.validateLink(parentLocationId, childLocationId)
-                        .then(locationContainmentRepository.save(LocationContainment.builder()
-                                .parentLocationId(parentLocationId)
-                                .childLocationId(childLocationId)
-                                .createdAt(LocalDateTime.now())
-                                .updatedAt(LocalDateTime.now())
-                                .build()))
-                        .map(link -> toContainmentResponse(link, tuple.getT1(), tuple.getT2())));
+                        .then(checkPeriod(period, parentLocationId, childLocationId))
+                        .flatMap(checked -> locationContainmentRepository.save(LocationContainment.builder()
+                                        .parentLocationId(parentLocationId)
+                                        .childLocationId(childLocationId)
+                                        .createdAt(LocalDateTime.now())
+                                        .updatedAt(LocalDateTime.now())
+                                        .build())
+                                .flatMap(link -> periods.replace(Owner.LOCATION_CONTAINMENT, link.getId(), checked).thenReturn(link)))
+                        .flatMap(link -> toContainmentResponse(link, tuple.getT1(), tuple.getT2())));
     }
 
+    /** Changes a containment's period; none makes it always true. 404 if there's no such containment. */
+    @Transactional
+    public Mono<LocationContainmentResponse> updateContainment(Long containmentId, ContainmentRequest request) {
+        PeriodRequest period = request == null ? null : request.period();
+        return findContainment(containmentId)
+                .flatMap(link -> checkPeriod(period, link.getParentLocationId(), link.getChildLocationId())
+                        .flatMap(checked -> {
+                            link.setUpdatedAt(LocalDateTime.now());
+                            return locationContainmentRepository.save(link)
+                                    .then(periods.replace(Owner.LOCATION_CONTAINMENT, containmentId, checked));
+                        })
+                        .then(Mono.zip(locationRepository.findById(link.getParentLocationId()),
+                                locationRepository.findById(link.getChildLocationId())))
+                        .flatMap(pair -> toContainmentResponse(link, pair.getT1(), pair.getT2())));
+    }
+
+    /** Removes one containment. 404 if there's no such containment. */
+    @Transactional
+    public Mono<Void> removeContainment(Long containmentId) {
+        return findContainment(containmentId)
+                .flatMap(link -> locationContainmentRepository.deleteById(containmentId));
+    }
+
+    /** Removes every containment of the child in the parent, whatever their periods. */
     @Transactional
     public Mono<Void> removeContainedLocation(Long parentLocationId, Long childLocationId) {
         return locationContainmentRepository.deleteByParentLocationIdAndChildLocationId(parentLocationId, childLocationId);
+    }
+
+    private Mono<LocationContainment> findContainment(Long containmentId) {
+        return locationContainmentRepository.findById(containmentId)
+                .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Containment not found with id: " + containmentId)));
+    }
+
+    private Mono<Optional<PeriodValues>> checkPeriod(PeriodRequest period, Long parentId, Long childId) {
+        if (period == null || (period.start() == null && period.end() == null)) {
+            return Mono.just(Optional.empty());
+        }
+        return elements.findById(parentId)
+                .zipWith(elements.findById(childId))
+                .flatMap(pair -> periodService.check(period, pair.getT1(), pair.getT2()));
     }
 
     public Mono<LocationCycleCheckResponse> wouldCreateCycle(Long parentLocationId, Long childLocationId) {
@@ -322,15 +382,11 @@ public class LocationService {
     }
 
     private Mono<LocationDetailResponse> toLocationDetailResponse(Location location) {
-        Mono<List<LocationDetailResponse.LocationSummary>> containedLocations = locationContainmentRepository.findByParentLocationId(location.getId())
-                .flatMap(link -> locationRepository.findById(link.getChildLocationId()))
-                .map(this::toLocationSummary)
-                .collectList();
+        Mono<List<LocationDetailResponse.LocationSummary>> containedLocations = containmentSummaries(location.getId(),
+                locationContainmentRepository.findByParentLocationId(location.getId()), LocationContainment::getChildLocationId);
 
-        Mono<List<LocationDetailResponse.LocationSummary>> parentLocations = locationContainmentRepository.findByChildLocationId(location.getId())
-                .flatMap(link -> locationRepository.findById(link.getParentLocationId()))
-                .map(this::toLocationSummary)
-                .collectList();
+        Mono<List<LocationDetailResponse.LocationSummary>> parentLocations = containmentSummaries(location.getId(),
+                locationContainmentRepository.findByChildLocationId(location.getId()), LocationContainment::getParentLocationId);
 
         Mono<List<LocationDetailResponse.AssociationSummary>> associatedSeries = seriesLinks.findSeriesIds(location.getId())
                 .concatMap(seriesRepository::findById)
@@ -372,15 +428,62 @@ public class LocationService {
                 .build();
     }
 
-    private LocationContainmentResponse toContainmentResponse(LocationContainment containment, Location parent, Location child) {
-        return LocationContainmentResponse.builder()
-                .id(containment.getId())
-                .parentLocationId(containment.getParentLocationId())
-                .childLocationId(containment.getChildLocationId())
-                .parentLocation(toLocationSummary(parent))
-                .childLocation(toLocationSummary(child))
-                .createdAt(containment.getCreatedAt())
-                .build();
+    /**
+     * The other locations of a location's containments, each with the containment's id and period:
+     * by name, then when each starts. A location inside another more than once is listed once per
+     * containment.
+     */
+    private Mono<List<LocationDetailResponse.LocationSummary>> containmentSummaries(
+            Long locationId, Flux<LocationContainment> containments, Function<LocationContainment, Long> other) {
+        return containments.collectList()
+                .flatMap(links -> {
+                    if (links.isEmpty()) {
+                        return Mono.just(List.<LocationDetailResponse.LocationSummary>of());
+                    }
+                    Set<Long> locationIds = new HashSet<>();
+                    locationIds.add(locationId);
+                    links.forEach(link -> locationIds.add(other.apply(link)));
+                    return Mono.zip(
+                                    Flux.fromIterable(locationIds).concatMap(locationRepository::findById)
+                                            .collectMap(Location::getId),
+                                    periodService.periodsOf(Owner.LOCATION_CONTAINMENT,
+                                            links.stream().map(LocationContainment::getId).toList()),
+                                    seriesLinks.findSeriesIds(locationIds))
+                            .map(found -> links.stream()
+                                    .filter(link -> found.getT1().containsKey(other.apply(link)))
+                                    .map(link -> {
+                                        LocationDetailResponse.LocationSummary summary = toLocationSummary(found.getT1().get(other.apply(link)));
+                                        summary.setContainmentId(link.getId());
+                                        summary.setPeriod(found.getT2().get(link.getId()));
+                                        summary.setSharedSeriesIds(PeriodService.shared(found.getT3(), locationId, other.apply(link)));
+                                        return summary;
+                                    })
+                                    .sorted(Comparator.comparing((LocationDetailResponse.LocationSummary summary) -> summary.getName(),
+                                                    Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER))
+                                            .thenComparing(LocationService::startDay, Comparator.nullsFirst(Comparator.naturalOrder()))
+                                            .thenComparing(LocationDetailResponse.LocationSummary::getContainmentId))
+                                    .toList());
+                });
+    }
+
+    private static Integer startDay(LocationDetailResponse.LocationSummary summary) {
+        Period period = summary.getPeriod();
+        return period == null || period.start() == null ? null : period.start().resolvedDay();
+    }
+
+    private Mono<LocationContainmentResponse> toContainmentResponse(LocationContainment containment, Location parent, Location child) {
+        return Mono.zip(periodService.periodsOf(Owner.LOCATION_CONTAINMENT, List.of(containment.getId())),
+                        seriesLinks.findSeriesIds(List.of(parent.getId(), child.getId())))
+                .map(found -> LocationContainmentResponse.builder()
+                        .id(containment.getId())
+                        .parentLocationId(containment.getParentLocationId())
+                        .childLocationId(containment.getChildLocationId())
+                        .parentLocation(toLocationSummary(parent))
+                        .childLocation(toLocationSummary(child))
+                        .createdAt(containment.getCreatedAt())
+                        .period(found.getT1().get(containment.getId()))
+                        .sharedSeriesIds(PeriodService.shared(found.getT2(), parent.getId(), child.getId()))
+                        .build());
     }
 
     private List<Long> normalizeIds(List<Long> ids) {
