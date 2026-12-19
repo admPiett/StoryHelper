@@ -29,7 +29,13 @@ public enum ElementKind {
 
     OBJECT("Object",
             List.of("WEAPON", "ARMOR", "JEWELRY", "ARTIFACT", "TOOL", "DOCUMENT", "CLOTHING", "VEHICLE", "ANIMAL", "OTHER"),
-            SeriesRule.EXACTLY_ONE, BookRule.ANY, List.of("APPEARS", "USED", "MENTIONED"), "APPEARS", true, NameRule.SERIES);
+            SeriesRule.EXACTLY_ONE, BookRule.ANY, List.of("APPEARS", "USED", "MENTIONED"), "APPEARS", true, NameRule.SERIES),
+
+    ORGANIZATION("Organization",
+            List.of("ARMY", "GOVERNMENT", "RELIGIOUS_ORDER", "SCHOOL", "CLUB", "GUILD", "COMPANY", "NOBLE_HOUSE",
+                    "SECRET_SOCIETY", "COUNCIL", "TRIBE", "OTHER"),
+            SeriesRule.ANY, BookRule.ANY, List.of("MAJOR", "APPEARS", "MENTIONED"), "APPEARS", true,
+            NameRule.SERIES_AND_BOOKS);
 
     /** How many series an element of the kind is in. */
     public enum SeriesRule {

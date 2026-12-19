@@ -113,7 +113,7 @@ public class MentionService {
                     + "\", and not just one of them is in this series: rename one to mention it");
         }
         if (!match.found()) {
-            throw new IllegalArgumentException("Nothing is called \"" + name + "\": a {{mention}} must name a character, location, event or object");
+            throw new IllegalArgumentException("Nothing is called \"" + name + "\": a {{mention}} must name a character, location, event, object or organization");
         }
         LocalDateTime now = LocalDateTime.now();
         return ElementMention.builder()

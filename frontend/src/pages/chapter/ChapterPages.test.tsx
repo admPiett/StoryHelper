@@ -125,6 +125,7 @@ describe('chapter pages', () => {
       'Events',
       'Locations',
       'Objects',
+      'Organizations',
     ])
     await user.click(within(characters).getByRole('combobox', { name: 'Role of Bilbo Baggins' }))
     await user.click(await screen.findByRole('option', { name: 'Point of view' }))

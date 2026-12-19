@@ -1,11 +1,12 @@
 import type { LucideIcon } from 'lucide-react'
-import { CalendarRange, Eye, MapPin, Package, Users } from 'lucide-react'
+import { CalendarRange, Eye, Landmark, MapPin, Package, Users } from 'lucide-react'
 import type { ElementKind, ElementLink, StoryCalendar } from '@/lib/api'
 import { formatDays } from '@/lib/calendar'
 import { buildCharacterDetailPath } from '@/lib/characterRoutes'
 import { EVENT_TYPES } from '@/lib/events'
 import { LOCATION_TYPES } from '@/lib/locations'
 import { OBJECT_CATEGORIES } from '@/lib/objects'
+import { ORGANIZATION_TYPES } from '@/lib/organizations'
 
 /**
  * The kinds of story element, as the shared screens show them. The chapter and book pages (their
@@ -186,6 +187,29 @@ export const KINDS: Record<ElementKind, KindDefinition> = {
       book: "Things and animals in the book. An object stays here while one of the book's chapters has it. Mark key objects to show them on the overview.",
     },
     highlights: keyHighlights('Objects', Package),
+  },
+  ORGANIZATION: {
+    kind: 'ORGANIZATION',
+    label: 'Organization',
+    plural: 'Organizations',
+    noun: 'organization',
+    icon: Landmark,
+    path: (id) => `/organizations?organization=${id}`,
+    types: ORGANIZATION_TYPES,
+    roles: [
+      { value: 'MAJOR', label: 'Major' },
+      { value: 'APPEARS', label: 'Appears' },
+      { value: 'MENTIONED', label: 'Mentioned' },
+    ],
+    defaultRole: 'APPEARS',
+    keyFlag: true,
+    singleSeries: false,
+    dated: false,
+    details: {
+      chapter: 'Armies, governments, orders and other groups that act or come up. Adding one here adds it to the book too. Mark key organizations to show them on the overview.',
+      book: "Groups in the book. An organization stays here while one of the book's chapters has it. Mark key organizations to show them on the overview.",
+    },
+    highlights: keyHighlights('Organizations', Landmark),
   },
 }
 

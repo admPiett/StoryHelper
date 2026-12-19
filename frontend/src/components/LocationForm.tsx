@@ -143,7 +143,7 @@ export function LocationForm({
           onChange={setDescription}
           sourceType="LOCATION"
           sourceId={location?.id}
-          placeholder="Optional location details. Type {{ to mention a character, place, event or object."
+          placeholder="Optional location details. Type {{ to mention a character, place, event, object or organization."
           className="min-h-[120px]"
         />
       </div>

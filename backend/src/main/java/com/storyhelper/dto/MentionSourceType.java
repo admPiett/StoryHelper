@@ -12,7 +12,8 @@ public enum MentionSourceType {
     CHARACTER,
     LOCATION,
     EVENT,
-    OBJECT;
+    OBJECT,
+    ORGANIZATION;
 
     /** The source type of an element's description. */
     public static MentionSourceType of(ElementKind kind) {

@@ -165,7 +165,7 @@ export function EventForm({ event, defaultLinks = NO_LINKS, isLoading, onSubmit,
           onChange={setDescription}
           sourceType="EVENT"
           sourceId={event?.id}
-          placeholder="Optional details. Type {{ to mention a character, place, event or object."
+          placeholder="Optional details. Type {{ to mention a character, place, event, object or organization."
           className="min-h-[90px]"
         />
       </div>

@@ -166,3 +166,37 @@ WHERE s.title = 'The Lord of the Rings'
         SELECT 1 FROM character_relationships r
         WHERE r.source_character_id = src.id AND r.target_character_id = tgt.id
             AND r.relationship_type = pair.relationship_type);
+
+-- Organizations -------------------------------------------------------------------
+-- Each is an element (its name, type and description), its organization row, then its series.
+-- An organization of one of these names with no series yet is one this script has just added.
+
+INSERT INTO story_elements (kind, name, type, description)
+SELECT 'ORGANIZATION', o.name, o.type, o.description
+FROM (
+    SELECT 'The Fellowship of the Ring' AS name, 'OTHER' AS type, 'Nine walkers sent from Rivendell to destroy the One Ring.' AS description
+    UNION ALL SELECT 'Rangers of the North', 'ARMY', 'Wandering guardians of Eriador, led by Aragorn.'
+    UNION ALL SELECT 'Dúnedain of the North', 'TRIBE', 'The last of the Men of Westernesse in the North.'
+    UNION ALL SELECT 'The White Council', 'COUNCIL', 'The Wise of Middle-earth, gathered against the Shadow.'
+    UNION ALL SELECT 'Army of Gondor', 'ARMY', 'The host of the South Kingdom, holding the line against Mordor.'
+) o
+WHERE NOT EXISTS (
+    SELECT 1 FROM story_elements e
+    JOIN element_series es ON es.element_id = e.id
+    JOIN series s ON s.id = es.series_id
+    WHERE s.title = 'The Lord of the Rings' AND e.kind = 'ORGANIZATION' AND e.name = o.name);
+
+INSERT INTO organizations (element_id)
+SELECT e.id
+FROM story_elements e
+WHERE e.kind = 'ORGANIZATION'
+    AND e.name IN ('The Fellowship of the Ring', 'Rangers of the North', 'Dúnedain of the North', 'The White Council', 'Army of Gondor')
+    AND NOT EXISTS (SELECT 1 FROM organizations o WHERE o.element_id = e.id);
+
+INSERT INTO element_series (element_id, series_id)
+SELECT e.id, s.id
+FROM story_elements e, series s
+WHERE e.kind = 'ORGANIZATION'
+    AND e.name IN ('The Fellowship of the Ring', 'Rangers of the North', 'Dúnedain of the North', 'The White Council', 'Army of Gondor')
+    AND s.title = 'The Lord of the Rings'
+    AND NOT EXISTS (SELECT 1 FROM element_series es WHERE es.element_id = e.id);

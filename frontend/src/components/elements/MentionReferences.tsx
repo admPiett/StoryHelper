@@ -12,6 +12,7 @@ const SOURCE_LABELS: Record<MentionSourceType, string> = {
   LOCATION: 'Locations',
   EVENT: 'Events',
   OBJECT: 'Objects',
+  ORGANIZATION: 'Organizations',
 }
 
 /** The descriptions that mention an element, grouped by what they belong to. */

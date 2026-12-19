@@ -303,9 +303,9 @@ export interface ChapterRequest {
 }
 
 // --- Story elements ---
-// Characters, events, locations and objects are kinds of story element; lib/kinds.ts describes each kind.
+// Characters, events, locations, objects and organizations are kinds of story element; lib/kinds.ts describes each kind.
 
-export type ElementKind = 'CHARACTER' | 'EVENT' | 'LOCATION' | 'OBJECT'
+export type ElementKind = 'CHARACTER' | 'EVENT' | 'LOCATION' | 'OBJECT' | 'ORGANIZATION'
 
 /** An element as pickers list it. type is the kind's own classification (an object's category); characters have none. */
 export interface ElementSummary {
@@ -773,6 +773,101 @@ export const objectApi = {
   create: (data: StoryObjectRequest) => api.post<StoryObjectDetail>('/objects', data),
   update: (id: number, data: StoryObjectRequest) => api.put<StoryObjectDetail>(`/objects/${id}`, data),
   delete: (id: number) => api.delete(`/objects/${id}`),
+}
+
+// --- Organizations ---
+
+export type OrganizationType =
+  | 'ARMY'
+  | 'GOVERNMENT'
+  | 'RELIGIOUS_ORDER'
+  | 'SCHOOL'
+  | 'CLUB'
+  | 'GUILD'
+  | 'COMPANY'
+  | 'NOBLE_HOUSE'
+  | 'SECRET_SOCIETY'
+  | 'COUNCIL'
+  | 'TRIBE'
+  | 'OTHER'
+
+/** How an organization features in a chapter or book. */
+export type ChapterOrganizationRole = 'MAJOR' | 'APPEARS' | 'MENTIONED'
+
+/** An organization as listed. It can be in any number of series, or none. */
+export interface Organization {
+  id: number
+  name: string
+  type: OrganizationType
+  description?: string | null
+  seriesIds: number[]
+  bookCount: number
+  chapterCount: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface OrganizationDetail {
+  id: number
+  name: string
+  type: OrganizationType
+  description?: string | null
+  series: { id: number; title: string }[]
+  books: {
+    id: number
+    title: string
+    orderNumber: number
+    seriesId: number
+    role: ChapterOrganizationRole
+    important: boolean
+    notes?: string | null
+  }[]
+  chapters: {
+    id: number
+    title: string
+    orderNumber: number
+    bookId: number
+    bookTitle?: string | null
+    bookOrderNumber?: number | null
+    role: ChapterOrganizationRole
+    important: boolean
+    notes?: string | null
+  }[]
+  createdAt: string
+  updatedAt: string
+}
+
+/**
+ * The lists replace the current ones. Books and chapters already linked keep their role, key flag and
+ * notes; a chapter brings its book, and a book its series. Its name must be free in each of its series
+ * and books.
+ */
+export interface OrganizationRequest {
+  name: string
+  type: OrganizationType
+  description?: string
+  seriesIds: number[]
+  bookIds: number[]
+  chapterIds: number[]
+}
+
+export interface OrganizationListParams {
+  page?: number
+  size?: number
+  seriesId?: number
+  bookId?: number
+  chapterId?: number
+  type?: OrganizationType
+  search?: string
+}
+
+export const organizationApi = {
+  getAll: (params?: OrganizationListParams) =>
+    api.get<PaginatedResponse<Organization>>('/organizations', { params }),
+  getById: (id: number) => api.get<OrganizationDetail>(`/organizations/${id}`),
+  create: (data: OrganizationRequest) => api.post<OrganizationDetail>('/organizations', data),
+  update: (id: number, data: OrganizationRequest) => api.put<OrganizationDetail>(`/organizations/${id}`, data),
+  delete: (id: number) => api.delete(`/organizations/${id}`),
 }
 
 export const mentionApi = {

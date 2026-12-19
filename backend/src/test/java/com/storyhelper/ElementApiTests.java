@@ -108,7 +108,7 @@ class ElementApiTests {
         webTestClient.get().uri("/api/elements?kind=dragon")
                 .exchange()
                 .expectStatus().isBadRequest()
-                .expectBody().jsonPath("$.message").isEqualTo("Kind must be one of: CHARACTER, LOCATION, EVENT, OBJECT");
+                .expectBody().jsonPath("$.message").isEqualTo("Kind must be one of: CHARACTER, LOCATION, EVENT, OBJECT, ORGANIZATION");
     }
 
     @Test

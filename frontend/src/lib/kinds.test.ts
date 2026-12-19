@@ -8,7 +8,7 @@ function link(kind: ElementKind, role: string, extra: Partial<ElementLink> = {})
 
 describe('kinds', () => {
   it('lists every kind in the order the pages show them', () => {
-    expect(KIND_LIST.map((kind) => kind.kind)).toEqual(['CHARACTER', 'EVENT', 'LOCATION', 'OBJECT'])
+    expect(KIND_LIST.map((kind) => kind.kind)).toEqual(['CHARACTER', 'EVENT', 'LOCATION', 'OBJECT', 'ORGANIZATION'])
   })
 
   it('starts each kind with one of its own roles', () => {

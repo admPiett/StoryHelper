@@ -2,7 +2,7 @@
 
 **Feature Branch**: `012-organizations`  
 **Created**: 2026-12-18  
-**Status**: Draft  
+**Status**: Phase 1 built  
 **Input**: User description: "I want to add the concept of organizations. This will include armies, clubs, schools, governments, religious orders, etc. The relationship types are: Characters: Member, Leader, Founder. Locations: Located within, Located at. Events: Involved with, Major participant of. Object: Owner of, Creator of, User of, Seeker of. Organization: Subset of, Parent of, Allied With, Enemy of. Add any other relationships you think are relevant"
 
 ## Clarifications
@@ -184,3 +184,14 @@ These come from the shared link code and need nothing new:
 - Ranks or titles within an organization beyond the link roles. A link's notes can say "captain of the Guard".
 - Checking that an organization has one leader at a time, or that Allied with and Enemy of don't overlap. Like other links, overlaps are allowed.
 - Other new kinds, such as cultures or species.
+
+## As built
+
+### Phase 1
+
+- `V5__organizations.sql` adds `organizations`; `ElementKind.ORGANIZATION` and `MentionSourceType.ORGANIZATION` are added. `OrganizationRepository`, `OrganizationService` and `OrganizationController` follow the objects code, with `ElementPlacementService` for series, books and chapters.
+- A name must be free in each of the organization's series and books, and among organizations in no series (400). A missing or deleted series, or a missing book or chapter, is 404.
+- `POST` and `PUT` also take `chapterIds`, as objects do.
+- **Changed from the spec:** the form has Books and Chapters lists as well as the Series list, drawn from the series ticked, as the objects form does. Leaving a series leaves its books and chapters, and a chapter brings its book.
+- The organization page has no Links sections or As of picker yet: with no link pairs, they'd be empty. They come in phase 2.
+- The list has filters for type and search; series, book and chapter scopes come from the address, as on the objects page.

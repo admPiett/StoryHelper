@@ -4,6 +4,7 @@ import {
   BookOpen,
   CalendarRange,
   ChevronRight,
+  Landmark,
   Library,
   MapPinned,
   Package,
@@ -36,6 +37,7 @@ const SECTIONS: Section[] = [
   { to: '/locations', label: 'Locations', icon: MapPinned },
   { to: '/events', label: 'Events', icon: CalendarRange },
   { to: '/objects', label: 'Objects', icon: Package },
+  { to: '/organizations', label: 'Organizations', icon: Landmark },
 ]
 
 const itemBase =

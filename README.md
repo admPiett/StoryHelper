@@ -160,6 +160,11 @@ The UI will be available at `http://localhost:5173`.
 | POST   | `/api/objects`                             | Create an object: `{ "seriesId", "name", "category", "description", "bookIds": [], "chapterIds": [] }`. Characters are linked with `/api/elements/{id}/links` |
 | PUT    | `/api/objects/{id}`                        | Replace an object; books and chapters already linked keep their role, key flag and notes. 409 when moving it to another series while it's linked to characters |
 | DELETE | `/api/objects/{id}`                        | Delete an object and its links |
+| GET    | `/api/organizations`                       | List organizations by name (filters: `seriesId`, `bookId`, `chapterId`, `type`, `search`; paged with `page`, `size`) |
+| GET    | `/api/organizations/{id}`                  | Get an organization with its series, books and chapters |
+| POST   | `/api/organizations`                       | Create an organization: `{ "name", "type", "description", "seriesIds": [], "bookIds": [], "chapterIds": [] }`. Any number of series, or none; a chapter brings its book, and a book its series. 400 when the name is taken in one of its series or books |
+| PUT    | `/api/organizations/{id}`                  | Replace an organization; the lists replace the current ones, and books and chapters already linked keep their role, key flag and notes |
+| DELETE | `/api/organizations/{id}`                  | Delete an organization |
 
 ---
 
@@ -250,6 +255,15 @@ Objects are the things in a story: a ring, a sword, a ship, a horse. They're at 
 - Characters are tied to an object with a role (Owner, Carrier, Creator, Rider/handler, Other) and notes, in the object's **Characters** links section. An object can have many owners over time. An object can only move to another series once it has no characters.
 - Objects appear in books and chapters, with a role (Appears, Used, Mentioned), notes and a key flag, on each chapter's and book's **Details** page. Key objects show on the overview. An object in a chapter is in its book too.
 
+## Organizations
+
+Organizations are the groups in a story: armies, governments, schools, clubs, religious orders. They're at `/organizations`, from the sidebar.
+
+- Each has one type: Army, Government, Religious order, School, Club, Guild, Company, Noble house, Secret society, Council, Tribe or Other.
+- An organization can be in any number of series, or none, chosen with the Series list on its form. Its books and chapters are chosen from the series ticked; a chapter brings its book. Its name must be free in each series and book it's in, and among organizations in no series.
+- Organizations appear in books and chapters, with a role (Major, Appears, Mentioned), notes and a key flag, on each chapter's and book's **Details** page. Key organizations show on the overview.
+- Links between organizations and other elements come in the feature's second phase.
+
 ## Locations
 
 Locations are available from:
@@ -319,7 +333,7 @@ The choice is kept in the page's address, such as `?asOf=day:12`, `?asOf=event:4
 
 ## Mentions
 
-The descriptions of series, books, chapters, characters, locations, events and objects can mention any character, location, event or object.
+The descriptions of series, books, chapters, characters, locations, events, objects and organizations can mention any character, location, event, object or organization.
 
 Authoring:
 
@@ -341,10 +355,10 @@ Reverse references:
 
 ## Data model
 
-Characters, locations, events and objects are all **story elements**. Each element has:
+Characters, locations, events, objects and organizations are all **story elements**. Each element has:
 
 - a row in `story_elements` with its kind, name, type, description and timestamps. Ids come from this table, so they're unique across kinds.
-- a row in its kind's details table, `characters`, `locations`, `events` or `story_objects`, keyed by the element's id. Each details table has a fixed `kind` column, and its key points at `story_elements (id, kind)`, so the database refuses details of the wrong kind.
+- a row in its kind's details table, `characters`, `locations`, `events`, `story_objects` or `organizations`, keyed by the element's id. Each details table has a fixed `kind` column, and its key points at `story_elements (id, kind)`, so the database refuses details of the wrong kind.
 
 What elements share:
 

@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-18 - Organizations, phase 1 (Feature 012)
+
+### Added
+- **Organizations**, a new kind of story element for armies, governments, schools, clubs, religious orders and other groups. Each has a type (Army, Government, Religious order, School, Club, Guild, Company, Noble house, Secret society, Council, Tribe, Other) and a description that can mention other elements.
+- An **Organizations** page at `/organizations`, in the sidebar, with filters for type and a search, and scoped lists from the address (`?seriesId=`, `?bookId=`, `?chapterId=`). The form has a Series list (any number, or none) and Books and Chapters lists drawn from the series ticked.
+- Chapter and book **Details** pages list organizations with roles Major, Appears and Mentioned, and their overviews show key organizations.
+- Organizations can be mentioned in any description.
+- `GET`, `POST`, `PUT` and `DELETE` on `/api/organizations`. The `V5__organizations.sql` migration adds the `organizations` table and changes no existing table.
+- The H2 sample data has five organizations in *The Lord of the Rings*.
+
+### Validation
+- Backend: `mvn test` PASS (145 tests, 0 failures), including new tests for organizations.
+- Frontend: `tsc` PASS, `vitest` PASS (35 files, 103 tests), including new tests for the organization form and page, `vite build` PASS, ESLint shows only the 5 existing problems.
+
 ## 2026-12-18 - Series on new locations
 
 ### Added
