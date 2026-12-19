@@ -9,6 +9,11 @@ INSERT INTO series (title, description)
 SELECT 'The Lord of the Rings', 'An epic fantasy trilogy set in Middle-earth.'
 WHERE NOT EXISTS (SELECT 1 FROM series s WHERE s.title = 'The Lord of the Rings');
 
+-- The world the story takes place in, written once: a setting already there is left alone.
+UPDATE series
+SET setting = 'Middle-earth at the end of the Third Age. Three thousand years after the Last Alliance of Elves and Men overthrew Sauron, the Dark Lord has risen again in Mordor and seeks the One Ring, which he forged to rule the other Rings of Power. The Elves are leaving for the West; the Dúnedain of the North have dwindled to wandering Rangers, and Gondor holds the line against Mordor without a king.'
+WHERE title = 'The Lord of the Rings' AND setting IS NULL;
+
 -- Books ---------------------------------------------------------------------------
 
 INSERT INTO books (series_id, title, description, order_number)

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router-dom'
-import { BookOpen, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, FileText, LayoutList, ListOrdered, ListTree, MapPinned, Package } from 'lucide-react'
+import { BookOpen, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, FileText, Globe, LayoutList, ListOrdered, ListTree, MapPinned, Package } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { BookPage, BookRef } from '@/lib/api'
 import { bookPageApi, extractApiError } from '@/lib/api'
@@ -106,9 +106,14 @@ export function BookLayout() {
                   <Package className="mr-1 h-4 w-4" aria-hidden="true" /> Objects
                 </Link>
               </Button>
-              <Button asChild variant="outline" size="sm" className="mr-2">
+              <Button asChild variant="outline" size="sm">
                 <Link to={`/series/${series.id}/calendar`}>
                   <CalendarDays className="mr-1 h-4 w-4" aria-hidden="true" /> Calendar
+                </Link>
+              </Button>
+              <Button asChild variant="outline" size="sm" className="mr-2">
+                <Link to={`/series/${series.id}/about`} title={`About ${series.title}: its description and setting`}>
+                  <Globe className="mr-1 h-4 w-4" aria-hidden="true" /> About
                 </Link>
               </Button>
               <BookStepButton target={previousBook} segment={currentSegment} direction="previous" />

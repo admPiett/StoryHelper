@@ -1,5 +1,6 @@
 package com.storyhelper.controller;
 
+import com.storyhelper.dto.SeriesDetailResponse;
 import com.storyhelper.dto.SeriesNavigationInfo;
 import com.storyhelper.dto.SeriesRequest;
 import com.storyhelper.model.Series;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -39,6 +41,18 @@ public class SeriesController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Mono<Series> createSeries(@Valid @RequestBody SeriesRequest request) {
-        return seriesService.createSeries(request.getTitle(), request.getDescription());
+        return seriesService.createSeries(request.getTitle(), request.getDescription(), request.getSetting());
+    }
+
+    /** The series with its description and setting. */
+    @GetMapping("/{id}/details")
+    public Mono<SeriesDetailResponse> getSeriesDetail(@PathVariable Long id) {
+        return seriesService.getSeriesDetail(id);
+    }
+
+    /** Replace the series' title, description and setting. */
+    @PutMapping("/{id}")
+    public Mono<SeriesDetailResponse> updateSeries(@PathVariable Long id, @Valid @RequestBody SeriesRequest request) {
+        return seriesService.updateSeries(id, request.getTitle(), request.getDescription(), request.getSetting());
     }
 }

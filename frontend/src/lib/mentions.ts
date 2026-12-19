@@ -62,11 +62,12 @@ export function replaceMentionQuery(
   return `${prefix}${buildMentionToken(displayName)}${suffix}`
 }
 
-/** Where a description lives: the series, book or chapter page, or the element's own page. */
+/** Where a description lives: the series' About page, the book or chapter page, or the element's own page. */
 export function mentionSourcePath(sourceType: MentionSourceType, sourceId: number): string {
   switch (sourceType) {
     case 'SERIES':
-      return `/series/${sourceId}`
+    case 'SERIES_SETTING':
+      return `/series/${sourceId}/about`
     case 'BOOK':
       return `/book/${sourceId}`
     case 'CHAPTER':

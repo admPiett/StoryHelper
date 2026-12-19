@@ -89,6 +89,18 @@ export interface Series {
 export interface SeriesRequest {
   title: string
   description?: string
+  /** The world the story takes place in: its history, peoples, places and powers. */
+  setting?: string
+}
+
+/** A series with its description and setting, for its About page. */
+export interface SeriesDetail {
+  id: number
+  title: string
+  description?: string | null
+  setting?: string | null
+  createdAt: string
+  updatedAt: string
 }
 
 export interface Book {
@@ -454,8 +466,8 @@ export interface BookPage {
   outline: ChapterDocumentSummary
 }
 
-/** What a description belongs to: a series, book or chapter, or an element of any kind. */
-export type MentionSourceType = 'SERIES' | 'BOOK' | 'CHAPTER' | ElementKind
+/** What a description belongs to: a series (its description or its setting), book or chapter, or an element of any kind. */
+export type MentionSourceType = 'SERIES' | 'SERIES_SETTING' | 'BOOK' | 'CHAPTER' | ElementKind
 
 /** An element a {{mention}} can name, with its kind and type to tell names that repeat apart. */
 export interface MentionSuggestion {
@@ -529,6 +541,9 @@ export const seriesApi = {
   getById: (id: number) => api.get<SeriesNavigationInfo>(`/series/${id}`),
   getCharacters: (seriesId: number) => api.get<Character[]>(`/series/${seriesId}/characters`),
   create: (data: SeriesRequest) => api.post<Series>('/series', data),
+  getDetails: (id: number) => api.get<SeriesDetail>(`/series/${id}/details`),
+  /** Replaces the title, description and setting. */
+  update: (id: number, data: SeriesRequest) => api.put<SeriesDetail>(`/series/${id}`, data),
 }
 
 export const bookApi = {

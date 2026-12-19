@@ -16,4 +16,7 @@ public class SeriesRequest {
     private String title;
 
     private String description;
+
+    /** The world the story takes place in; optional. */
+    private String setting;
 }

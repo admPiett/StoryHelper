@@ -81,8 +81,10 @@ The UI will be available at `http://localhost:5173`.
 | Method | Endpoint                                   | Description                    |
 |--------|--------------------------------------------|--------------------------------|
 | GET    | `/api/series`                              | List active series navigation info |
-| GET    | `/api/series/{id}`                         | Get navigation info for one series |
-| POST   | `/api/series`                              | Create a new series (title + description) |
+| GET    | `/api/series/{id}`                         | Get navigation info for one series, with its description |
+| POST   | `/api/series`                              | Create a new series: `{ "title", "description", "setting" }`. 409 if an active series has the title |
+| GET    | `/api/series/{id}/details`                 | A series with its description and setting: `{ id, title, description, setting, createdAt, updatedAt }`. 404 for a missing or deleted series |
+| PUT    | `/api/series/{id}`                         | Replace a series' title, description and setting (a blank one clears it). 400 for a blank title, 409 if another active series has the title |
 | GET    | `/api/books?seriesId={id}`                 | List books in a series (ordered) |
 | GET    | `/api/books/{id}`                          | Get book by ID |
 | POST   | `/api/books`                               | Create book (auto-creates stand-alone series when `seriesId` omitted) |
@@ -197,6 +199,7 @@ Navigation behavior:
 4. The book opens at `/book/{id}`: **Overview** (description, purpose, main characters, key events, locations and objects, progress), **Details** (the book's characters, events, locations and objects, each with its role in the book), **Outline** (versioned, like a chapter's) and **Chapters** (every chapter with its description, which you can edit in place; add, reorder and delete chapters here).
 5. Open a chapter to work on it at `/chapter/{id}`: **Overview** (description, purpose, POV, key events, locations and objects), **Details** (the chapter's characters, events, locations and objects, each with its role in the chapter), **Outline** (nested beats) and **Write** (the text). The outline and text save as you go; use **Save as new version** to keep a copy you can compare with or restore later.
 6. Assign/remove characters at series scope, and link them to books and chapters on their Details pages.
+   A series' description and **setting** (the world its story takes place in: its history, peoples, places and powers) are on its **About** page, `/series/{seriesId}/about`, from the **About** button on the series page and on each of its books.
 7. Edit characters and their relationships on the characters page.
 
 ---
@@ -339,7 +342,7 @@ The choice is kept in the page's address, such as `?asOf=day:12`, `?asOf=event:4
 
 ## Mentions
 
-The descriptions of series, books, chapters, characters, locations, events, objects and organizations can mention any character, location, event, object or organization.
+The descriptions of series, books, chapters, characters, locations, events, objects and organizations, and a series' setting, can mention any character, location, event, object or organization. A mention in a setting is listed under **Series settings** on the element's page.
 
 Authoring:
 

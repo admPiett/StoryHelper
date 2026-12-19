@@ -13,6 +13,8 @@ public class SeriesNavigationInfo {
 
     private String title;
 
+    private String description;
+
     private Integer bookCount;
 
     private Long defaultBookId;

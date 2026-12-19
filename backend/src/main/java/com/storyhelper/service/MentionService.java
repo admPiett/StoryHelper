@@ -96,7 +96,7 @@ public class MentionService {
         MentionSourceType sourceType = MentionSourceType.valueOf(mention.getSourceType());
         Long sourceId = mention.getSourceId();
         Mono<String> title = switch (sourceType) {
-            case SERIES -> seriesRepository.findById(sourceId).map(series -> series.getTitle());
+            case SERIES, SERIES_SETTING -> seriesRepository.findById(sourceId).map(series -> series.getTitle());
             case BOOK -> bookRepository.findById(sourceId).map(book -> book.getTitle());
             case CHAPTER -> chapterRepository.findById(sourceId).map(chapter -> chapter.getTitle());
             default -> elements.findById(sourceId)

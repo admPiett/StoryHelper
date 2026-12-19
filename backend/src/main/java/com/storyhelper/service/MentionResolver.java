@@ -65,7 +65,7 @@ public class MentionResolver {
             return Mono.just(Set.of());
         }
         Mono<Set<Long>> series = switch (sourceType) {
-            case SERIES -> Mono.just(Set.of(sourceId));
+            case SERIES, SERIES_SETTING -> Mono.just(Set.of(sourceId));
             case BOOK -> bookRepository.findById(sourceId).map(book -> Set.of(book.getSeriesId()));
             case CHAPTER -> chapterRepository.findById(sourceId)
                     .flatMap(chapter -> bookRepository.findById(chapter.getBookId()))

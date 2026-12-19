@@ -23,6 +23,10 @@ public class Series {
     @Column("description")
     private String description;
 
+    /** The world the story takes place in: its history, peoples, places and powers. */
+    @Column("setting")
+    private String setting;
+
     @Column("is_deleted")
     private Boolean isDeleted = false;
 

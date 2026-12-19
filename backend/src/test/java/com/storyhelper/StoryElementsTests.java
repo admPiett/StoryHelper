@@ -88,7 +88,7 @@ class StoryElementsTests {
     @Test
     void flywayBuiltTheSchemaAndLoadedTheSampleData() {
         MigrationInfo[] applied = flyway.info().applied();
-        assertThat(applied).extracting(MigrationInfo::getDescription).containsExactly("story elements", "link roles", "relationship periods", "relationship and containment periods", "organizations", "sample data");
+        assertThat(applied).extracting(MigrationInfo::getDescription).containsExactly("story elements", "link roles", "relationship periods", "relationship and containment periods", "organizations", "series setting", "sample data");
         assertThat(applied).allMatch(info -> info.getState().isApplied() && !info.getState().isFailed());
     }
 

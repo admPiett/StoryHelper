@@ -1,5 +1,6 @@
 package com.storyhelper.service;
 
+import com.storyhelper.dto.SeriesDetailResponse;
 import com.storyhelper.dto.SeriesNavigationInfo;
 import com.storyhelper.dto.MentionSourceType;
 import com.storyhelper.model.Book;
@@ -45,11 +46,17 @@ public class SeriesService {
                 });
     }
 
+    /** Create a new active series with a description and no setting. */
+    public Mono<Series> createSeries(String title, String description) {
+        return createSeries(title, description, null);
+    }
+
     /**
-     * Create a new active series.
+     * Create a new active series. The title must be free among active series (409); the
+     * description's and setting's {{mentions}} must each name an element.
      */
     @Transactional
-    public Mono<Series> createSeries(String title, String description) {
+    public Mono<Series> createSeries(String title, String description, String setting) {
         String normalizedTitle = title == null ? "" : title.trim();
         if (normalizedTitle.isBlank()) {
             return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -65,33 +72,71 @@ public class SeriesService {
 
                     Series series = new Series();
                     series.setTitle(normalizedTitle);
-                    series.setDescription(description == null ? null : description.trim());
+                    series.setDescription(text(description));
+                    series.setSetting(text(setting));
                     series.setIsDeleted(false);
                     LocalDateTime now = LocalDateTime.now();
                     series.setCreatedAt(now);
                     series.setUpdatedAt(now);
-                    return seriesRepository.save(series);
+                    return seriesRepository.save(series).flatMap(this::saveMentions);
                 });
     }
 
+    /** A series with its description and setting; 404 if it's missing or deleted. */
+    public Mono<SeriesDetailResponse> getSeriesDetail(Long seriesId) {
+        return findActiveOrNotFound(seriesId).map(SeriesService::toDetail);
+    }
+
     /**
-     * Update a series.
+     * Replace a series' title, description and setting. 404 if it's missing or deleted, 400 for a
+     * blank title, 409 if another active series has the title. The description's and setting's
+     * {{mentions}} must each name an element.
      */
     @Transactional
-    public Mono<Series> updateSeries(Long seriesId, String title, String description) {
-        return seriesRepository.findById(seriesId)
+    public Mono<SeriesDetailResponse> updateSeries(Long seriesId, String title, String description, String setting) {
+        String normalizedTitle = title == null ? "" : title.trim();
+        if (normalizedTitle.isBlank()) {
+            return Mono.error(new ResponseStatusException(HttpStatus.BAD_REQUEST, "Series title is required"));
+        }
+        return findActiveOrNotFound(seriesId)
                 .flatMap(series -> {
-                    if (Boolean.TRUE.equals(series.getIsDeleted())) {
-                        return Mono.error(new IllegalArgumentException("Cannot update deleted series"));
-                    }
-                    series.setTitle(title);
-                    series.setDescription(description);
-                    series.setUpdatedAt(LocalDateTime.now());
-                        return seriesRepository.save(series)
-                            .flatMap(saved -> mentionService
-                                .replaceSourceMentions(MentionSourceType.SERIES, saved.getId(), saved.getDescription())
-                                .thenReturn(saved));
-                });
+                    // Changing only the case or spacing of its own title needs no check.
+                    Mono<Long> clashes = series.getTitle().trim().equalsIgnoreCase(normalizedTitle)
+                            ? Mono.just(0L)
+                            : seriesRepository.countByNormalizedTitle(normalizedTitle);
+                    return clashes.flatMap(count -> {
+                        if (count > 0) {
+                            return Mono.error(new ResponseStatusException(HttpStatus.CONFLICT, "Series title already exists"));
+                        }
+                        series.setTitle(normalizedTitle);
+                        series.setDescription(text(description));
+                        series.setSetting(text(setting));
+                        series.setUpdatedAt(LocalDateTime.now());
+                        return seriesRepository.save(series).flatMap(this::saveMentions);
+                    });
+                })
+                .map(SeriesService::toDetail);
+    }
+
+    private Mono<Series> saveMentions(Series series) {
+        return mentionService.replaceSourceMentions(MentionSourceType.SERIES, series.getId(), series.getDescription())
+                .then(mentionService.replaceSourceMentions(MentionSourceType.SERIES_SETTING, series.getId(), series.getSetting()))
+                .thenReturn(series);
+    }
+
+    private Mono<Series> findActiveOrNotFound(Long seriesId) {
+        return seriesRepository.findById(seriesId)
+                .filter(series -> !Boolean.TRUE.equals(series.getIsDeleted()))
+                .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "Series not found with id: " + seriesId)));
+    }
+
+    private static String text(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private static SeriesDetailResponse toDetail(Series series) {
+        return new SeriesDetailResponse(series.getId(), series.getTitle(), series.getDescription(), series.getSetting(),
+                series.getCreatedAt(), series.getUpdatedAt());
     }
 
     /**
@@ -130,6 +175,7 @@ public class SeriesService {
                     SeriesNavigationInfo info = new SeriesNavigationInfo();
                     info.setSeriesId(series.getId());
                     info.setTitle(series.getTitle());
+                    info.setDescription(series.getDescription());
                     info.setBookCount(Math.toIntExact(bookCount));
 
                     if (bookCount == 1) {

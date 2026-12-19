@@ -6,6 +6,7 @@ import { mentionSourcePath } from '@/lib/mentions'
 
 const SOURCE_LABELS: Record<MentionSourceType, string> = {
   SERIES: 'Series',
+  SERIES_SETTING: 'Series settings',
   BOOK: 'Books',
   CHAPTER: 'Chapters',
   CHARACTER: 'Characters',

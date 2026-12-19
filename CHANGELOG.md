@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-18 - Series setting
+
+### Added
+- **A series has a setting**: free text about the world its story takes place in, such as its history, peoples, places and powers. Like descriptions, it can mention elements, and an element's **Mentioned in** list shows those mentions under **Series settings**.
+- **An About page for each series** (`/series/{id}/about`) shows its description and setting, with **Edit** for its title, description and setting. It's reached from a new **About** button on the series page and on each book's header. A series with one book opens straight at that book, so this is where its description can now be read and changed.
+- The New Series form has the Setting field too.
+- `GET /api/series/{id}/details` and `PUT /api/series/{id}`. The `V6__series_setting.sql` migration adds the `setting` column to `series`.
+- The H2 sample data gives *The Lord of the Rings* a setting.
+
+### Fixed
+- A series' description is now returned by `GET /api/series` and `GET /api/series/{id}`, so it shows on the series cards and series page. It was stored but never sent.
+- Mentions in a new series' description are now saved, so the elements they name list the series under **Mentioned in**.
+
+### Validation
+- Backend: `mvn test` PASS (154 tests, 0 failures), including new tests for series settings.
+- Frontend: `tsc` PASS, `vitest` PASS (36 files, 106 tests), including new tests for the About page, `vite build` PASS, ESLint shows only the 5 existing problems.
+
 ## 2026-12-18 - Organizations, phase 2 (Feature 012)
 
 ### Added

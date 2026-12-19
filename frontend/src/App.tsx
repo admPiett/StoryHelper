@@ -9,6 +9,7 @@ import { EventPage } from '@/pages/EventPage'
 import { ObjectPage } from '@/pages/ObjectPage'
 import { OrganizationPage } from '@/pages/OrganizationPage'
 import { CalendarPage } from '@/pages/CalendarPage'
+import { SeriesAboutPage } from '@/pages/SeriesAboutPage'
 import { BookLayout } from '@/pages/book/BookLayout'
 import { BookOverviewPage } from '@/pages/book/BookOverviewPage'
 import { BookDetailsPage } from '@/pages/book/BookDetailsPage'
@@ -28,6 +29,7 @@ function App() {
           <Route path="/" element={<SeriesSelectionPage />} />
           <Route path="/series/:seriesId" element={<SeriesRoutePage />} />
           <Route path="/series/:seriesId/calendar" element={<CalendarPage />} />
+          <Route path="/series/:seriesId/about" element={<SeriesAboutPage />} />
           <Route path="/book/:bookId" element={<BookLayout />}>
             <Route index element={<BookOverviewPage />} />
             <Route path="details" element={<BookDetailsPage />} />

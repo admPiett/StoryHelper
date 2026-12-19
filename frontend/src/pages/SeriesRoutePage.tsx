@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { CalendarDays, CalendarRange, MapPinned, Package } from 'lucide-react'
+import { CalendarDays, CalendarRange, Globe, MapPinned, Package } from 'lucide-react'
 import type { SeriesNavigationInfo } from '@/lib/api'
 import { seriesApi } from '@/lib/api'
 import { BookSelectionPage } from '@/pages/BookSelectionPage'
@@ -84,6 +84,11 @@ export function SeriesRoutePage() {
               <Button asChild variant="outline">
                 <Link to={`/series/${seriesInfo.seriesId}/calendar`}>
                   <CalendarDays className="h-4 w-4 mr-1" /> Calendar
+                </Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link to={`/series/${seriesInfo.seriesId}/about`}>
+                  <Globe className="h-4 w-4 mr-1" /> About
                 </Link>
               </Button>
             </div>
