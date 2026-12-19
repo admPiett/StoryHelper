@@ -12,7 +12,10 @@ const apiMock = vi.hoisted(() => ({
   bookApi: { getById: vi.fn(), getBySeriesId: vi.fn() },
   chapterApi: { getById: vi.fn(), getByBookId: vi.fn() },
   seriesApi: { getAll: vi.fn(), getById: vi.fn() },
-  linkApi: { getReferences: vi.fn() },
+  linkApi: { getAll: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), getReferences: vi.fn() },
+  elementApi: { listAll: vi.fn() },
+  calendarApi: { getForSeries: vi.fn() },
+  eventApi: { getAll: vi.fn() },
   mentionApi: { getSuggestions: vi.fn() },
 }))
 
@@ -72,6 +75,19 @@ describe('OrganizationPage', () => {
     })
     apiMock.organizationApi.getById.mockImplementation(async (id: number) => ({ data: detail(id) }))
     apiMock.linkApi.getReferences.mockResolvedValue({ data: [] })
+    // The council's links, as seen from its own page: the same link reads "Parent of" here.
+    apiMock.linkApi.getAll.mockImplementation(async (id: number) => ({
+      data:
+        id === 10
+          ? [
+              { linkId: 70, id: 11, kind: 'ORGANIZATION', name: 'Wandering Guild', role: 'PARENT_OF', notes: null, sharedSeriesIds: [] },
+              { linkId: 71, id: 5, kind: 'CHARACTER', name: 'Elrond', role: 'MEMBER', notes: null, sharedSeriesIds: [1] },
+            ]
+          : [],
+    }))
+    apiMock.elementApi.listAll.mockResolvedValue([])
+    apiMock.calendarApi.getForSeries.mockResolvedValue({ data: [] })
+    apiMock.eventApi.getAll.mockResolvedValue({ data: { content: [], hasNext: false } })
   })
 
   it('lists the organizations in the scope from the URL and shows the first one', async () => {
@@ -87,6 +103,12 @@ describe('OrganizationPage', () => {
     expect(within(details).getByRole('link', { name: 'The Lord of the Rings' })).toHaveAttribute('href', '/series/1')
     // In more than one series, its books are named with their series.
     expect(within(details).getByText(/The Hobbit · Major · Key/)).toBeInTheDocument()
+
+    // A Links section for every kind, with the roles read from this end.
+    const organizations = within(details).getByRole('region', { name: 'Organizations' })
+    expect(await within(organizations).findByText(/Parent of/)).toBeInTheDocument()
+    const characters = within(details).getByRole('region', { name: 'Characters' })
+    expect(await within(characters).findByRole('link', { name: 'Elrond' })).toBeInTheDocument()
   })
 
   it('creates an organization in the scope it was made from', { timeout: 15000 }, async () => {

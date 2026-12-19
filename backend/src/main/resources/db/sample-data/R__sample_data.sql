@@ -200,3 +200,43 @@ WHERE e.kind = 'ORGANIZATION'
     AND e.name IN ('The Fellowship of the Ring', 'Rangers of the North', 'Dúnedain of the North', 'The White Council', 'Army of Gondor')
     AND s.title = 'The Lord of the Rings'
     AND NOT EXISTS (SELECT 1 FROM element_series es WHERE es.element_id = e.id);
+
+-- Organization links --------------------------------------------------------------
+-- Stored from the pair's source: a character's link to an organization from the character, and
+-- "part of" from the part. Aragorn's membership of the Fellowship has a period: from the end of
+-- "The Shadow of the Past" until the start of "The Departure of Boromir".
+
+INSERT INTO element_links (source_id, target_id, role)
+SELECT src.id, tgt.id, pair.role
+FROM (
+    SELECT 'CHARACTER' AS source_kind, 'King Aragorn Elessar' AS source_name, 'Rangers of the North' AS target_name, 'LEADER' AS role
+    UNION ALL SELECT 'CHARACTER', 'King Aragorn Elessar', 'The Fellowship of the Ring', 'MEMBER'
+    UNION ALL SELECT 'CHARACTER', 'Lord Elrond', 'The Fellowship of the Ring', 'FOUNDER'
+    UNION ALL SELECT 'CHARACTER', 'Lord Elrond', 'The White Council', 'MEMBER'
+    UNION ALL SELECT 'ORGANIZATION', 'Rangers of the North', 'Dúnedain of the North', 'PART_OF'
+    UNION ALL SELECT 'ORGANIZATION', 'Rangers of the North', 'Army of Gondor', 'ALLY'
+) pair
+JOIN story_elements src ON src.kind = pair.source_kind AND src.name = pair.source_name
+JOIN element_series src_series ON src_series.element_id = src.id
+JOIN story_elements tgt ON tgt.kind = 'ORGANIZATION' AND tgt.name = pair.target_name
+JOIN element_series tgt_series ON tgt_series.element_id = tgt.id AND tgt_series.series_id = src_series.series_id
+JOIN series s ON s.id = src_series.series_id
+WHERE s.title = 'The Lord of the Rings'
+    AND NOT EXISTS (
+        SELECT 1 FROM element_links l
+        WHERE l.source_id = src.id AND l.target_id = tgt.id AND l.role = pair.role);
+
+INSERT INTO relationship_periods (element_link_id, timeline_series_id, start_type, start_chapter_id, start_edge,
+                                  end_type, end_chapter_id, end_edge)
+SELECT l.id, s.id, 'CHAPTER', start_chapter.id, 'END', 'CHAPTER', end_chapter.id, 'START'
+FROM element_links l
+JOIN story_elements src ON src.id = l.source_id AND src.kind = 'CHARACTER' AND src.name = 'King Aragorn Elessar'
+JOIN story_elements tgt ON tgt.id = l.target_id AND tgt.kind = 'ORGANIZATION' AND tgt.name = 'The Fellowship of the Ring'
+JOIN element_series es ON es.element_id = tgt.id
+JOIN series s ON s.id = es.series_id AND s.title = 'The Lord of the Rings'
+JOIN books start_book ON start_book.series_id = s.id AND start_book.order_number = 1
+JOIN chapters start_chapter ON start_chapter.book_id = start_book.id AND start_chapter.order_number = 2
+JOIN books end_book ON end_book.series_id = s.id AND end_book.order_number = 2
+JOIN chapters end_chapter ON end_chapter.book_id = end_book.id AND end_chapter.order_number = 1
+WHERE l.role = 'MEMBER'
+    AND NOT EXISTS (SELECT 1 FROM relationship_periods p WHERE p.element_link_id = l.id);

@@ -29,8 +29,12 @@ public class ElementLinkRepository {
     public record Row(Long id, String role, String notes) {
     }
 
-    /** A link seen from either end: the link's id, the element at the other end, the role and notes. */
-    public record Other(Long linkId, Long id, ElementKind kind, String name, String type, String role, String notes) {
+    /**
+     * A link seen from either end: the link's id, the element at the other end, the role as stored and
+     * notes. fromSource says whether the element whose links these are is the link's source.
+     */
+    public record Other(Long linkId, Long id, ElementKind kind, String name, String type, String role, String notes,
+                        boolean fromSource) {
     }
 
     /** A link as stored. */
@@ -104,15 +108,16 @@ public class ElementLinkRepository {
 
     /** Every link the element has, from either end, with the element at the other end. */
     public Flux<Other> findAll(Long elementId) {
-        return db.sql("SELECT x.link_id, e.id, e.kind, e.name, e.type, x.role, x.notes FROM ("
-                        + "SELECT id AS link_id, target_id AS other_id, role, notes FROM element_links WHERE source_id = :id"
-                        + " UNION ALL SELECT id, source_id, role, notes FROM element_links WHERE target_id = :id) x"
+        return db.sql("SELECT x.link_id, e.id, e.kind, e.name, e.type, x.role, x.notes, x.from_source FROM ("
+                        + "SELECT id AS link_id, target_id AS other_id, role, notes, 1 AS from_source FROM element_links WHERE source_id = :id"
+                        + " UNION ALL SELECT id, source_id, role, notes, 0 FROM element_links WHERE target_id = :id) x"
                         + " JOIN story_elements e ON e.id = x.other_id")
                 .bind("id", elementId)
                 .map(row -> new Other(row.get("link_id", Long.class), row.get("id", Long.class),
                         ElementKind.valueOf(row.get("kind", String.class)),
                         row.get("name", String.class), row.get("type", String.class),
-                        row.get("role", String.class), row.get("notes", String.class)))
+                        row.get("role", String.class), row.get("notes", String.class),
+                        row.get("from_source", Integer.class) == 1))
                 .all();
     }
 
@@ -151,6 +156,34 @@ public class ElementLinkRepository {
                 .bind("id", linkId)
                 .bind("role", role);
         return Bind.nullable(spec, "notes", notes, String.class).then();
+    }
+
+    /** Swaps which end a link is stored from, keeping its id, role, notes and period. */
+    public Mono<Void> swapEnds(Long linkId) {
+        return db.sql("UPDATE element_links SET source_id = target_id, target_id = source_id WHERE id = :id")
+                .bind("id", linkId)
+                .then();
+    }
+
+    /**
+     * The targets of links with a role from any of the sources, between the type's kinds, leaving out
+     * one link (or none, for null): one step up a chain such as PART_OF.
+     */
+    public Flux<Long> findTargetIdsWithRole(ElementLinkType type, Collection<Long> sourceIds, String role, Long excludeLinkId) {
+        if (sourceIds.isEmpty()) {
+            return Flux.empty();
+        }
+        return db.sql("SELECT DISTINCT l.target_id FROM element_links l"
+                        + " JOIN story_elements s ON s.id = l.source_id JOIN story_elements t ON t.id = l.target_id"
+                        + " WHERE l.source_id IN (:sourceIds) AND l.role = :role AND l.id <> :excluded"
+                        + " AND s.kind = :sourceKind AND t.kind = :targetKind")
+                .bind("sourceIds", sourceIds)
+                .bind("role", role)
+                .bind("excluded", excludeLinkId == null ? -1L : excludeLinkId)
+                .bind("sourceKind", type.source().name())
+                .bind("targetKind", type.target().name())
+                .map(row -> row.get("target_id", Long.class))
+                .all();
     }
 
     /** Adds a line to the link's notes. */

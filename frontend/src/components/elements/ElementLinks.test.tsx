@@ -70,7 +70,7 @@ describe('ElementLinks', () => {
     renderLinks()
 
     const headings = screen.getAllByRole('region').map((region) => within(region).getByRole('heading').textContent?.trim())
-    expect(headings).toEqual(['Events', 'Locations', 'Objects'])
+    expect(headings).toEqual(['Events', 'Locations', 'Objects', 'Organizations'])
     const locations = screen.getByRole('region', { name: 'Locations' })
     expect(await within(locations).findByRole('link', { name: 'Bag End' })).toHaveAttribute('href', '/locations?location=9')
     expect(within(locations).getByRole('combobox', { name: 'Role of Bag End' })).toHaveTextContent('Lives at')

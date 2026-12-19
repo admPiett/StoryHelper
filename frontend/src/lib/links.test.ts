@@ -19,10 +19,33 @@ describe('links', () => {
   })
 
   it('lists the kinds an element can be linked to in the order the pages show kinds', () => {
-    expect(linkSides('CHARACTER').map((side) => side.other)).toEqual(['EVENT', 'LOCATION', 'OBJECT'])
-    expect(linkSides('EVENT').map((side) => side.other)).toEqual(['CHARACTER', 'LOCATION', 'OBJECT'])
-    expect(linkSides('LOCATION').map((side) => side.other)).toEqual(['CHARACTER', 'EVENT', 'OBJECT'])
-    expect(linkSides('OBJECT').map((side) => side.other)).toEqual(['CHARACTER', 'EVENT', 'LOCATION'])
+    expect(linkSides('CHARACTER').map((side) => side.other)).toEqual(['EVENT', 'LOCATION', 'OBJECT', 'ORGANIZATION'])
+    expect(linkSides('EVENT').map((side) => side.other)).toEqual(['CHARACTER', 'LOCATION', 'OBJECT', 'ORGANIZATION'])
+    expect(linkSides('LOCATION').map((side) => side.other)).toEqual(['CHARACTER', 'EVENT', 'OBJECT', 'ORGANIZATION'])
+    expect(linkSides('OBJECT').map((side) => side.other)).toEqual(['CHARACTER', 'EVENT', 'LOCATION', 'ORGANIZATION'])
+    expect(linkSides('ORGANIZATION').map((side) => side.other)).toEqual([
+      'CHARACTER',
+      'EVENT',
+      'LOCATION',
+      'OBJECT',
+      'ORGANIZATION',
+    ])
+  })
+
+  it('reads an organization–organization role the same from either end', () => {
+    // The backend gives these roles as seen from the element whose page it is.
+    expect(linkSide('ORGANIZATION', 'ORGANIZATION')?.roles.map((role) => role.label)).toEqual([
+      'Part of',
+      'Parent of',
+      'Allied with',
+      'Enemy of',
+      'Rival of',
+      'Successor of',
+      'Predecessor of',
+      'Other',
+    ])
+    expect(linkSide('LOCATION', 'ORGANIZATION')?.roles[0].label).toBe('Site of')
+    expect(linkSide('ORGANIZATION', 'LOCATION')?.roles[0].label).toBe('Located at')
   })
 
   it('starts every pair on one of its own roles', () => {

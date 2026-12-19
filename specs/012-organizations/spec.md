@@ -2,7 +2,7 @@
 
 **Feature Branch**: `012-organizations`  
 **Created**: 2026-12-18  
-**Status**: Phase 1 built  
+**Status**: Built  
 **Input**: User description: "I want to add the concept of organizations. This will include armies, clubs, schools, governments, religious orders, etc. The relationship types are: Characters: Member, Leader, Founder. Locations: Located within, Located at. Events: Involved with, Major participant of. Object: Owner of, Creator of, User of, Seeker of. Organization: Subset of, Parent of, Allied With, Enemy of. Add any other relationships you think are relevant"
 
 ## Clarifications
@@ -195,3 +195,12 @@ These come from the shared link code and need nothing new:
 - **Changed from the spec:** the form has Books and Chapters lists as well as the Series list, drawn from the series ticked, as the objects form does. Leaving a series leaves its books and chapters, and a chapter brings its book.
 - The organization page has no Links sections or As of picker yet: with no link pairs, they'd be empty. They come in phase 2.
 - The list has filters for type and search; series, book and chapter scopes come from the address, as on the objects page.
+
+### Phase 2
+
+- `ElementLinkType` has the five pairs. A same-kind pair can list reversed roles (`PARENT_OF` → `PART_OF`, `PREDECESSOR_OF` → `SUCCESSOR_OF`) and a role that can't loop (`PART_OF`). `ElementLinkService` stores a link from the end its role needs, reads its role from the viewing end, and swaps the stored ends when an update changes direction (`ElementLinkRepository.swapEnds`).
+- The loop check follows *Part of* links upward from the would-be parent, leaving out the link being changed, so turning a link round is allowed.
+- The loop message names both: `"Army" can't be part of "Company": "Company" is already part of "Army"`.
+- In `lib/links.ts`, the organization–organization roles read the same from both ends, because the backend already gives them as seen from the page's element.
+- Links are sorted by the role's place in the pair's list, as for other pairs, so *Allied with* comes before *Successor of*.
+

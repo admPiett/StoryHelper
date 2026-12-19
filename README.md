@@ -110,7 +110,7 @@ The UI will be available at `http://localhost:5173`.
 | GET    | `/api/elements`                            | List characters, events, locations and objects together, by name: `{ id, kind, name, type, seriesIds }` (filters: `kind`, repeated or comma-separated, `seriesId`, `bookId`, `chapterId`, `search`; paged with `page`, `size`) |
 | GET    | `/api/elements/{id}/links`                 | The element's links, read from its end: `[{ linkId, id, kind, name, type, role, notes, period, sharedSeriesIds }]`, by kind, then role, then name, then when each starts. `period` is left out when the link is always true; its bounds come with the day each falls on now (`resolvedDay`) |
 | POST   | `/api/elements/{id}/links`                 | Link the element to another: `{ "otherId", "role", "notes", "period" }`; only `otherId` is needed (no role means the pair's default, no period means always). Two elements can be linked more than once. 400 if the kinds can't be linked, the role isn't one of the pair's, two single-series elements are in different series, or the period doesn't check out (see [Links over time](#links-over-time)). Returns the element's links |
-| PUT    | `/api/elements/{id}/links/{linkId}`        | Change one of the element's links: `{ "role", "notes", "period" }`, replacing all three. Works from either end. Returns the element's links |
+| PUT    | `/api/elements/{id}/links/{linkId}`        | Change one of the element's links: `{ "role", "notes", "period" }`, replacing all three. Works from either end. Returns the element's links. For organization–organization links the role is given and returned as seen from the element in the path (the same link is `PART_OF` from one end and `PARENT_OF` from the other), and *Part of* links can't loop (400) |
 | DELETE | `/api/elements/{id}/links/{linkId}`        | Remove one of the element's links, from either end. Returns the element's links |
 | GET    | `/api/elements/{id}/references`            | Where the element is mentioned: `[{ sourceType, sourceId, sourceTitle, excerpt }]`, one per description |
 | GET    | `/api/characters`                          | List all (optional `?search=`) |
@@ -262,7 +262,7 @@ Organizations are the groups in a story: armies, governments, schools, clubs, re
 - Each has one type: Army, Government, Religious order, School, Club, Guild, Company, Noble house, Secret society, Council, Tribe or Other.
 - An organization can be in any number of series, or none, chosen with the Series list on its form. Its books and chapters are chosen from the series ticked; a chapter brings its book. Its name must be free in each series and book it's in, and among organizations in no series.
 - Organizations appear in books and chapters, with a role (Major, Appears, Mentioned), notes and a key flag, on each chapter's and book's **Details** page. Key organizations show on the overview.
-- Links between organizations and other elements come in the feature's second phase.
+- An organization's page has **Links** sections for characters, locations, events, objects and other organizations, with the **As of** picker; each of those kinds' pages has an **Organizations** section. See [Links](#links) for the roles.
 
 ## Locations
 
@@ -286,7 +286,7 @@ Capabilities:
 
 ## Links
 
-Characters, locations, events and objects can be linked to each other. Each one's page has a **Links** section for each kind it can be linked to. A link made on one page shows on the other's page too, read from that end.
+Characters, locations, events, objects and organizations can be linked to each other. Each one's page has a **Links** section for each kind it can be linked to. A link made on one page shows on the other's page too, read from that end.
 
 | Pair | Roles (read from each end) |
 |---|---|
@@ -296,11 +296,17 @@ Characters, locations, events and objects can be linked to each other. Each one'
 | Character – location | Lives at / Home of, Born in / Birthplace of, Rules / Ruled by, Other |
 | Object – location | Kept at / Keeps, Made at / Made here, Found at / Found here, Other |
 | Object – event | Used in / Uses, Made in / Makes, Lost in / Loses, Destroyed in / Destroys, Other |
+| Character – organization | Member of / Member, Leads / Leader, Founded / Founder, Agent of / Agent, Enemy of / Enemy, Other |
+| Organization – location | Located at / Site of, Located within / Home to, Based at / Headquarters of, Controls / Controlled by, Other |
+| Organization – event | Involved in / Involves, Major participant in / Major participant, Caused / Caused by, Founded in / Founds, Dissolved in / Dissolves, Other |
+| Organization – object | Owns / Owned by, Made / Made by, Uses / Used by, Seeks / Sought by, Guards / Guarded by, Symbolised by / Symbol of, Other |
+| Organization – organization | Part of / Parent of, Allied with, Enemy of, Rival of, Successor of / Predecessor of, Other |
 
 - Each link has one role and notes. The first role listed is the default.
 - Two elements that are each in one series, such as a character and an object, can only be linked when they're in the same series.
 - An event or object made from a character's (or location's) list is linked to it when it's saved.
 - Two elements can be linked more than once, such as Bilbo living at Bag End, then at Rivendell, then at Bag End again. Each link is its own row.
+- Between two organizations, *Part of* and *Parent of* are one link read from its two ends, and so are *Successor of* and *Predecessor of*; *Allied with*, *Enemy of* and *Rival of* read the same from both. Changing a link from *Part of* to *Parent of* turns it round. An organization can't end up part of itself through a chain of *Part of* links, whatever their periods.
 
 ### Links over time
 

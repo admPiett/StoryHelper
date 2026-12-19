@@ -6,6 +6,10 @@ import { KIND_LIST } from '@/lib/kinds'
  * The pairs of kinds that can be linked, as the backend's ElementLinkType lists them: each pair's
  * roles, and how each role reads from either end. A link is stored once, from its source, but made,
  * changed and shown from both ends.
+ *
+ * In a pair whose ends are the same kind (organizations), the backend gives and takes each role as
+ * seen from the element whose page it is: the same link is "Part of" on one page and "Parent of" on
+ * the other. So its roles read the same from either end.
  */
 
 export interface LinkRole {
@@ -106,6 +110,83 @@ export const LINK_PAIRS: LinkPair[] = [
     defaultRole: 'USED_IN',
     sourceDescription: 'Events it’s used, made, lost or destroyed in.',
     targetDescription: 'Objects used, made, lost or destroyed in it.',
+  },
+  {
+    source: 'CHARACTER',
+    target: 'ORGANIZATION',
+    roles: [
+      role('MEMBER', 'Member of', 'Member'),
+      role('LEADER', 'Leads', 'Leader'),
+      role('FOUNDER', 'Founded', 'Founder'),
+      role('AGENT', 'Agent of', 'Agent'),
+      role('ENEMY', 'Enemy of', 'Enemy'),
+      role('OTHER', 'Other', 'Other'),
+    ],
+    defaultRole: 'MEMBER',
+    sourceDescription: 'Organizations they belong to, lead, founded, work for or fight.',
+    targetDescription: 'Its members, leaders and founders, those who work for it, and its enemies.',
+  },
+  {
+    source: 'ORGANIZATION',
+    target: 'LOCATION',
+    roles: [
+      role('LOCATED_AT', 'Located at', 'Site of'),
+      role('LOCATED_WITHIN', 'Located within', 'Home to'),
+      role('BASED_AT', 'Based at', 'Headquarters of'),
+      role('CONTROLS', 'Controls', 'Controlled by'),
+      role('OTHER', 'Other', 'Other'),
+    ],
+    defaultRole: 'LOCATED_AT',
+    sourceDescription: 'Where it is, where it’s based and what it controls.',
+    targetDescription: 'Organizations found, based or in control here.',
+  },
+  {
+    source: 'ORGANIZATION',
+    target: 'EVENT',
+    roles: [
+      role('INVOLVED', 'Involved in', 'Involves'),
+      role('MAJOR_PARTICIPANT', 'Major participant in', 'Major participant'),
+      role('CAUSED', 'Caused', 'Caused by'),
+      role('FOUNDED_IN', 'Founded in', 'Founds'),
+      role('DISSOLVED_IN', 'Dissolved in', 'Dissolves'),
+      role('OTHER', 'Other', 'Other'),
+    ],
+    defaultRole: 'INVOLVED',
+    sourceDescription: 'Events it takes part in or causes, and those it’s founded or dissolved in.',
+    targetDescription: 'Organizations that take part in it or cause it, or are founded or dissolved in it.',
+  },
+  {
+    source: 'ORGANIZATION',
+    target: 'OBJECT',
+    roles: [
+      role('OWNER', 'Owns', 'Owned by'),
+      role('CREATOR', 'Made', 'Made by'),
+      role('USER', 'Uses', 'Used by'),
+      role('SEEKER', 'Seeks', 'Sought by'),
+      role('GUARDIAN', 'Guards', 'Guarded by'),
+      role('SYMBOL', 'Symbolised by', 'Symbol of'),
+      role('OTHER', 'Other', 'Other'),
+    ],
+    defaultRole: 'OWNER',
+    sourceDescription: 'What it owns, made, uses, seeks or guards, and its symbols.',
+    targetDescription: 'Organizations that own, made, use, seek or guard it, or have it as their symbol.',
+  },
+  {
+    source: 'ORGANIZATION',
+    target: 'ORGANIZATION',
+    roles: [
+      role('PART_OF', 'Part of', 'Part of'),
+      role('PARENT_OF', 'Parent of', 'Parent of'),
+      role('ALLY', 'Allied with', 'Allied with'),
+      role('ENEMY', 'Enemy of', 'Enemy of'),
+      role('RIVAL', 'Rival of', 'Rival of'),
+      role('SUCCESSOR_OF', 'Successor of', 'Successor of'),
+      role('PREDECESSOR_OF', 'Predecessor of', 'Predecessor of'),
+      role('OTHER', 'Other', 'Other'),
+    ],
+    defaultRole: 'PART_OF',
+    sourceDescription: 'What it’s part of and what’s part of it, its allies, enemies and rivals, and what it followed or was followed by.',
+    targetDescription: 'What it’s part of and what’s part of it, its allies, enemies and rivals, and what it followed or was followed by.',
   },
 ]
 

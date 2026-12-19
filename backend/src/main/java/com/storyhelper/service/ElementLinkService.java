@@ -35,6 +35,11 @@ import java.util.Set;
  * the pairs of kinds listed in {@link ElementLinkType} can be linked, each with its own roles. A link
  * is made, changed and read from either end: it's stored in its pair's direction. Two elements can be
  * linked more than once, each link with its own period ({@link PeriodService}).
+ * <p>
+ * For a pair whose ends are the same kind, roles are given and returned as seen from the element in
+ * the path: a link given a reversed role such as PARENT_OF is stored from the other end as PART_OF,
+ * and changing it between the two swaps its stored ends. Links with the pair's acyclic role can't
+ * form a loop.
  */
 @Service
 @RequiredArgsConstructor
@@ -94,7 +99,8 @@ public class ElementLinkService {
                                             RelationshipPeriodRepository.Stored stored = found.getT1().get(other.linkId());
                                             Period period = stored == null ? null : periodService.toResponse(stored);
                                             result.add(new LinkedElement(other.linkId(), other.id(), other.kind(), other.name(),
-                                                    other.type(), other.role(), other.notes(), period, shared.stream().sorted().toList()));
+                                                    other.type(), roleSeenFrom(element.kind(), other), other.notes(), period,
+                                                    shared.stream().sorted().toList()));
                                         }
                                         result.sort(Comparator.comparing((LinkedElement link) -> link.kind().ordinal())
                                                 .thenComparing(link -> roleRank(element.kind(), link))
@@ -110,8 +116,8 @@ public class ElementLinkService {
     /**
      * Links the element to another, with a role, notes and a period. 404 for a missing element; 400 for
      * kinds that can't be linked, an element linked to itself, a role the pair doesn't have, two
-     * elements that each have exactly one series and don't share it, or a period that doesn't check
-     * out. Returns the element's links.
+     * elements that each have exactly one series and don't share it, a loop of PART_OF links, or a
+     * period that doesn't check out. Returns the element's links.
      */
     @Transactional
     public Mono<List<LinkedElement>> create(Long elementId, NewLinkRequest request) {
@@ -129,12 +135,14 @@ public class ElementLinkService {
                     ElementLinkType type = typeBetween(element, other);
                     return Mono.defer(() -> {
                         Details details = details(type, request.role(), request.notes());
-                        boolean forward = element.kind() == type.source();
-                        Long sourceId = forward ? element.id() : other.id();
-                        Long targetId = forward ? other.id() : element.id();
+                        boolean forward = type.sameKind() ? !type.storedFromOther(details.role()) : element.kind() == type.source();
+                        StoryElement source = forward ? element : other;
+                        StoryElement target = forward ? other : element;
+                        String storedRole = type.storedRole(details.role());
                         return sameSeries(element, other)
+                                .then(noLoop(type, storedRole, source, target, null))
                                 .then(periodService.check(request.period(), element, other))
-                                .flatMap(period -> links.insert(sourceId, targetId, details.role(), details.notes())
+                                .flatMap(period -> links.insert(source.id(), target.id(), storedRole, details.notes())
                                         .flatMap(linkId -> periods.replace(Owner.ELEMENT_LINK, linkId, period)));
                     });
                 })
@@ -142,8 +150,10 @@ public class ElementLinkService {
     }
 
     /**
-     * Changes a link's role, notes and period; a missing period makes it always true. 404 if the link
-     * doesn't exist or isn't one of the element's. Returns the element's links.
+     * Changes a link's role, notes and period; a missing period makes it always true. For a same-kind
+     * pair the role is as seen from the element, and a change of direction swaps the stored ends. 404
+     * if the link doesn't exist or isn't one of the element's; 400 for a loop of PART_OF links.
+     * Returns the element's links.
      */
     @Transactional
     public Mono<List<LinkedElement>> update(Long elementId, Long linkId, LinkRequest request) {
@@ -154,12 +164,64 @@ public class ElementLinkService {
                             ElementLinkType type = typeBetween(locked.getT1(), locked.getT2());
                             return Mono.defer(() -> {
                                 Details details = details(type, changes.role(), changes.notes());
-                                return periodService.check(changes.period(), locked.getT1(), locked.getT2())
-                                        .flatMap(period -> links.update(linkId, details.role(), details.notes())
+                                // The element in the path, and the other end, as the link is stored now.
+                                boolean elementIsSource = link.sourceId().equals(elementId);
+                                StoryElement element = elementIsSource ? locked.getT1() : locked.getT2();
+                                StoryElement other = elementIsSource ? locked.getT2() : locked.getT1();
+                                boolean swap = type.sameKind() && type.storedFromOther(details.role()) == elementIsSource;
+                                boolean forward = type.sameKind() ? !type.storedFromOther(details.role()) : elementIsSource;
+                                StoryElement source = forward ? element : other;
+                                StoryElement target = forward ? other : element;
+                                String storedRole = type.storedRole(details.role());
+                                return noLoop(type, storedRole, source, target, linkId)
+                                        .then(periodService.check(changes.period(), locked.getT1(), locked.getT2()))
+                                        .flatMap(period -> (swap ? links.swapEnds(linkId) : Mono.<Void>empty())
+                                                .then(links.update(linkId, storedRole, details.notes()))
                                                 .then(periods.replace(Owner.ELEMENT_LINK, linkId, period)));
                             });
                         }))
                 .then(Mono.defer(() -> linksOf(elementId)));
+    }
+
+    /** The role as the element sees it: for a same-kind pair, read from the target's end when it's the target. */
+    private static String roleSeenFrom(ElementKind kind, ElementLinkRepository.Other other) {
+        return ElementLinkType.between(kind, other.kind())
+                .filter(type -> type.sameKind() && !other.fromSource())
+                .map(type -> type.roleFromTarget(other.role()))
+                .orElse(other.role());
+    }
+
+    /**
+     * A link with the pair's acyclic role from source to target can't close a loop: the target mustn't
+     * already be, through a chain of such links, under the source (400). One link can be left out of
+     * the chain: the one being changed.
+     */
+    private Mono<Void> noLoop(ElementLinkType type, String storedRole, StoryElement source, StoryElement target, Long excludeLinkId) {
+        if (type.acyclicRole().filter(storedRole::equals).isEmpty()) {
+            return Mono.empty();
+        }
+        Set<Long> seen = new HashSet<>(List.of(target.id()));
+        return reaches(type, storedRole, Set.of(target.id()), seen, source.id(), excludeLinkId)
+                .flatMap(loops -> loops
+                        ? Mono.error(badRequest("\"" + source.name() + "\" can't be part of \"" + target.name()
+                                + "\": \"" + target.name() + "\" is already part of \"" + source.name() + "\""))
+                        : Mono.empty());
+    }
+
+    /** Whether the goal can be reached from the frontier by following links with the role, one step at a time. */
+    private Mono<Boolean> reaches(ElementLinkType type, String role, Set<Long> frontier, Set<Long> seen, Long goal, Long excludeLinkId) {
+        if (frontier.isEmpty()) {
+            return Mono.just(false);
+        }
+        return links.findTargetIdsWithRole(type, frontier, role, excludeLinkId).collectList().flatMap(next -> {
+            if (next.contains(goal)) {
+                return Mono.just(true);
+            }
+            Set<Long> fresh = new HashSet<>(next);
+            fresh.removeAll(seen);
+            seen.addAll(fresh);
+            return reaches(type, role, fresh, seen, goal, excludeLinkId);
+        });
     }
 
     /** Removes one link. 404 if it doesn't exist or isn't one of the element's. Returns the element's links. */

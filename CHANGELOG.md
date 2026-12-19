@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-18 - Organizations, phase 2 (Feature 012)
+
+### Added
+- **Organizations can be linked** to characters (Member, Leader, Founder, Agent, Enemy), locations (Located at, Located within, Based at, Controls), events (Involved in, Major participant in, Caused, Founded in, Dissolved in), objects (Owns, Made, Uses, Seeks, Guards, Symbolised by) and other organizations (Part of, Parent of, Allied with, Enemy of, Rival of, Successor of, Predecessor of), each pair with Other too. Like every link, each can have notes and a period, and the **As of** picker filters them.
+- An organization's page has a **Links** section for each kind, with the As of picker. Character, location, event and object pages each have an **Organizations** section.
+- Sample links: Aragorn leads the Rangers of the North and is in the Fellowship (from the end of "The Shadow of the Past" until "The Departure of Boromir"), Elrond founded the Fellowship and sits on the White Council, and the Rangers are part of the Dúnedain and allied with the Army of Gondor.
+
+### Changed
+- For organization–organization links, `/api/elements/{id}/links` gives and takes the role as seen from the element in the path. *Parent of* is stored as the other organization's *Part of*, and *Predecessor of* as its *Successor of*. Changing between the two turns the link round, keeping its id, notes and period.
+- *Part of* links can't form a loop (400).
+
+### Validation
+- Backend: `mvn test` PASS (150 tests, 0 failures), including new tests for organization links.
+- Frontend: `tsc` PASS, `vitest` PASS (35 files, 104 tests), `vite build` PASS, ESLint shows only the 5 existing problems.
+
 ## 2026-12-18 - Organizations, phase 1 (Feature 012)
 
 ### Added

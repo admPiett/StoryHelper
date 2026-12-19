@@ -4,6 +4,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { MentionText } from '@/components/MentionText'
+import { AsOfSection } from '@/components/elements/AsOfSection'
+import { ElementLinks } from '@/components/elements/ElementLinks'
 import { MentionReferences } from '@/components/elements/MentionReferences'
 import type { OrganizationDetail } from '@/lib/api'
 import { KINDS, roleLabel } from '@/lib/kinds'
@@ -35,6 +37,7 @@ export function OrganizationDetailView({ organization, onEdit }: OrganizationDet
   }
 
   const roles = KINDS.ORGANIZATION.roles
+  const seriesIds = organization.series.map((series) => series.id)
   const key = (important: boolean) => (important ? ' · Key' : '')
   // Books are named with their series only when it's in more than one.
   const seriesTitle = (seriesId: number) =>
@@ -101,6 +104,17 @@ export function OrganizationDetailView({ organization, onEdit }: OrganizationDet
           notes: chapter.notes,
         }))}
       />
+
+      <Separator />
+
+      <AsOfSection seriesIds={seriesIds}>
+        {(point) => (
+          <ElementLinks
+            element={{ id: organization.id, kind: 'ORGANIZATION', name: organization.name, seriesIds }}
+            asOf={point}
+          />
+        )}
+      </AsOfSection>
 
       <Separator />
 
