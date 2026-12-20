@@ -138,8 +138,6 @@ export function CharacterDetailView({
             <p className="mb-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Biography</p>
             <MentionText
               text={character.biography}
-              sourceType="CHARACTER"
-              sourceId={character.id}
               className="text-sm whitespace-pre-wrap"
             />
           </div>

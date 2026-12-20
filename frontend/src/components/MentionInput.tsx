@@ -79,8 +79,8 @@ export function MentionInput({
     }
   }, [triggerContext.isTriggered, triggerContext.query, sourceId, sourceType])
 
-  const handleSelectSuggestion = (displayName: string) => {
-    const nextValue = replaceMentionQuery(value, triggerContext, displayName)
+  const handleSelectSuggestion = (suggestion: MentionSuggestion) => {
+    const nextValue = replaceMentionQuery(value, triggerContext, suggestion.name, suggestion.elementId)
     onChange(nextValue)
     setSuggestions([])
     setCursorPosition(nextValue.length)
@@ -119,7 +119,7 @@ export function MentionInput({
                   type="button"
                   variant="ghost"
                   className="h-auto w-full justify-start px-2 py-1 text-left"
-                  onClick={() => handleSelectSuggestion(suggestion.name)}
+                  onClick={() => handleSelectSuggestion(suggestion)}
                 >
                   <span>{buildMentionToken(suggestion.name)}</span>
                   <span className="ml-2 text-xs text-muted-foreground">{describeSuggestion(suggestion)}</span>

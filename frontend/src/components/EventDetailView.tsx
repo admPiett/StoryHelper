@@ -51,8 +51,6 @@ export function EventDetailView({ event, onEdit, onRelationshipsChanged, onOpenE
       {event.description ? (
         <MentionText
           text={event.description}
-          sourceType="EVENT"
-          sourceId={event.id}
           className="whitespace-pre-wrap text-sm text-muted-foreground"
         />
       ) : (

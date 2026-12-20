@@ -205,7 +205,9 @@ public class ObjectService {
 
     /** The description's {{mentions}}, which must each name an element. */
     private Mono<Void> saveMentions(StoryObject object) {
-        return mentionService.replaceSourceMentions(MentionSourceType.OBJECT, object.getId(), object.getDescription()).then();
+        return mentionService.replaceSourceMentions(MentionSourceType.OBJECT, object.getId(), object.getDescription())
+                .doOnNext(object::setDescription)
+                .then();
     }
 
     /**

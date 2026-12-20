@@ -212,8 +212,6 @@ export function BookSelectionPage() {
                 </div>
                 <MentionText
                   text={book.description}
-                  sourceType="BOOK"
-                  sourceId={book.id}
                   className="text-sm text-muted-foreground"
                 />
                 <div className="grid grid-cols-3 gap-2">

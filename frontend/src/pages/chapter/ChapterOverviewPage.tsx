@@ -71,7 +71,7 @@ export function ChapterOverviewPage() {
               <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Description</dt>
               <dd className="mt-1">
                 {chapter.description?.trim() ? (
-                  <MentionText text={chapter.description} sourceType="CHAPTER" sourceId={chapter.id} className="text-sm" />
+                  <MentionText text={chapter.description} className="text-sm" />
                 ) : (
                   <EmptyText>No description yet.</EmptyText>
                 )}

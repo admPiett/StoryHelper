@@ -187,6 +187,7 @@ public class BookService {
     private Mono<Book> syncMentions(Book saved) {
         return mentionService
                 .replaceSourceMentions(MentionSourceType.BOOK, saved.getId(), saved.getDescription())
+                .doOnNext(saved::setDescription)
                 .thenReturn(saved);
     }
 

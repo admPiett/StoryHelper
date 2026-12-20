@@ -23,6 +23,7 @@ public class StoryElementRepository {
     private static final String COLUMNS = "id, kind, name, type, description, created_at, updated_at";
 
     private final DatabaseClient db;
+    private final MentionTextRepository mentionTexts;
 
     public Mono<StoryElement> findById(Long id) {
         return db.sql("SELECT " + COLUMNS + " FROM story_elements WHERE id = :id")
@@ -81,8 +82,12 @@ public class StoryElementRepository {
                 .one();
     }
 
-    /** Adds the core row of a new element and returns its id. */
+    /** Adds the core row of a new element and returns its id. 400 for a name mentions can't hold. */
     public Mono<Long> insert(ElementKind kind, String name, String type, String description, LocalDateTime now) {
+        return checkName(name).then(Mono.defer(() -> insertRow(kind, name, type, description, now)));
+    }
+
+    private Mono<Long> insertRow(ElementKind kind, String name, String type, String description, LocalDateTime now) {
         DatabaseClient.GenericExecuteSpec spec = db.sql("INSERT INTO story_elements (kind, name, type, description, created_at, updated_at)"
                         + " VALUES (:kind, :name, :type, :description, :createdAt, :updatedAt)")
                 .filter(statement -> statement.returnGeneratedValues("id"))
@@ -95,8 +100,23 @@ public class StoryElementRepository {
         return spec.map(row -> row.get(0, Long.class)).one();
     }
 
-    /** Updates the fields every kind shares. Fails if there's no element of that kind with the id. */
+    /**
+     * Updates the fields every kind shares. Fails if there's no element of that kind with the id. A new
+     * name must be one mentions can hold (400), and mentions showing the old name get the new one.
+     */
     public Mono<Void> update(Long id, ElementKind kind, String name, String type, String description, LocalDateTime now) {
+        return db.sql("SELECT name FROM story_elements WHERE id = :id AND kind = :kind")
+                .bind("id", id)
+                .bind("kind", kind.name())
+                .map(row -> row.get(0, String.class))
+                .one()
+                .switchIfEmpty(Mono.error(new IllegalStateException(kind.label() + " not found with id: " + id)))
+                .flatMap(oldName -> (oldName.equals(name) ? Mono.<Void>empty() : checkName(name))
+                        .then(Mono.defer(() -> updateRow(id, kind, name, type, description, now)))
+                        .then(Mono.defer(() -> mentionTexts.renamed(id, oldName, name))));
+    }
+
+    private Mono<Void> updateRow(Long id, ElementKind kind, String name, String type, String description, LocalDateTime now) {
         DatabaseClient.GenericExecuteSpec spec = db.sql("UPDATE story_elements SET name = :name, type = :type,"
                         + " description = :description, updated_at = :now WHERE id = :id AND kind = :kind")
                 .bind("name", name)
@@ -105,10 +125,14 @@ public class StoryElementRepository {
                 .bind("kind", kind.name());
         spec = Bind.nullable(spec, "type", type, String.class);
         spec = Bind.nullable(spec, "description", description, String.class);
-        return spec.fetch().rowsUpdated()
-                .flatMap(updated -> updated == 0
-                        ? Mono.error(new IllegalStateException(kind.label() + " not found with id: " + id))
-                        : Mono.empty());
+        return spec.fetch().rowsUpdated().then();
+    }
+
+    /** Mentions are written {{text|id}}, so a name can't hold {{, }} or |. */
+    private static Mono<Void> checkName(String name) {
+        return name != null && (name.contains("{{") || name.contains("}}") || name.contains("|"))
+                ? Mono.error(new IllegalArgumentException("A name can't contain {{, }} or |"))
+                : Mono.empty();
     }
 
     /**

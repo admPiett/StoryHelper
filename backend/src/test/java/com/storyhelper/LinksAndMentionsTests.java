@@ -10,7 +10,6 @@ import com.storyhelper.dto.MentionReference;
 import com.storyhelper.dto.MentionSourceType;
 import com.storyhelper.dto.MentionSuggestionResponse;
 import com.storyhelper.dto.ObjectDtos.ObjectRequest;
-import com.storyhelper.dto.RenderedMentionSegmentResponse;
 import com.storyhelper.exception.MentionAmbiguityException;
 import com.storyhelper.model.Character;
 import com.storyhelper.model.ElementKind;
@@ -21,7 +20,6 @@ import com.storyhelper.service.CharacterService;
 import com.storyhelper.service.ElementLinkService;
 import com.storyhelper.service.EventService;
 import com.storyhelper.service.LocationService;
-import com.storyhelper.service.MentionRenderService;
 import com.storyhelper.service.MentionService;
 import com.storyhelper.service.ObjectService;
 import org.junit.jupiter.api.Test;
@@ -53,7 +51,6 @@ class LinksAndMentionsTests {
     @Autowired private ObjectService objectService;
     @Autowired private ElementLinkService linkService;
     @Autowired private MentionService mentionService;
-    @Autowired private MentionRenderService renderService;
 
     // --- Links ---
 
@@ -157,15 +154,9 @@ class LinksAndMentionsTests {
                 .containsExactly(tuple(MentionSourceType.EVENT, fair, "Fair " + tag));
         assertThat(references(breeHere)).isEmpty();
 
-        // Showing a description links each mention to its element, with the element's kind.
-        List<RenderedMentionSegmentResponse> segments = renderService
-                .previewSegments(MentionSourceType.EVENT, fair, "Held in {{Bree " + tag + "}} and {{Bree x}}").block();
-        assertThat(segments).extracting(RenderedMentionSegmentResponse::type, RenderedMentionSegmentResponse::elementId,
-                RenderedMentionSegmentResponse::kind).containsExactly(
-                tuple("TEXT", null, null), tuple("MENTION_LINK", breeThere, ElementKind.LOCATION),
-                tuple("TEXT", null, null), tuple("MENTION_MISSING", null, null));
-        assertThat(renderService.previewSegments(MentionSourceType.SERIES, third, "{{Bree " + tag + "}}").block())
-                .extracting(RenderedMentionSegmentResponse::type).containsExactly("MENTION_MISSING");
+        // The stored description has the id of the Bree it means.
+        assertThat(eventService.getEventDetail(fair).block().getDescription())
+                .isEqualTo("Held in {{Bree " + tag + "|" + breeThere + "}}");
 
         // Suggestions name each element's kind and type, with the source's own series first.
         List<MentionSuggestionResponse> suggestions = mentionService.getSuggestions("bree " + tag, MentionSourceType.SERIES, second)
@@ -241,7 +232,7 @@ class LinksAndMentionsTests {
     }
 
     private List<Long> targets(MentionSourceType sourceType, Long sourceId, String description) {
-        return mentionService.resolveMentions(sourceType, sourceId, description).block().stream()
+        return mentionService.resolveMentions(sourceType, sourceId, description).block().mentions().stream()
                 .map(mention -> mention.getTargetElementId()).toList();
     }
 

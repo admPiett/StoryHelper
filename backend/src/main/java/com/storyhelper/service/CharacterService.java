@@ -97,6 +97,7 @@ public class CharacterService {
                     return characterRepository.save(character)
                             .flatMap(saved -> mentionService
                                     .replaceSourceMentions(MentionSourceType.CHARACTER, saved.getId(), saved.getBiography())
+                                    .doOnNext(saved::setBiography)
                                     .thenReturn(saved))
                             .map(saved -> toResponse(saved, List.of()));
                 });
@@ -121,6 +122,7 @@ public class CharacterService {
                 })
                                 .flatMap(saved -> mentionService
                                                 .replaceSourceMentions(MentionSourceType.CHARACTER, saved.getId(), saved.getBiography())
+                                                .doOnNext(saved::setBiography)
                                                 .thenReturn(saved))
                 .flatMap(this::enrichWithRelationships);
     }

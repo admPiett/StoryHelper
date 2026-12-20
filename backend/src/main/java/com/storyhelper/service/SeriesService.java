@@ -120,7 +120,10 @@ public class SeriesService {
 
     private Mono<Series> saveMentions(Series series) {
         return mentionService.replaceSourceMentions(MentionSourceType.SERIES, series.getId(), series.getDescription())
-                .then(mentionService.replaceSourceMentions(MentionSourceType.SERIES_SETTING, series.getId(), series.getSetting()))
+                .doOnNext(series::setDescription)
+                .then(Mono.defer(() -> mentionService
+                        .replaceSourceMentions(MentionSourceType.SERIES_SETTING, series.getId(), series.getSetting())))
+                .doOnNext(series::setSetting)
                 .thenReturn(series);
     }
 

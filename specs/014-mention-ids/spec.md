@@ -2,7 +2,7 @@
 
 **Feature Branch**: `014-mention-ids`  
 **Created**: 2026-12-19  
-**Status**: Draft  
+**Status**: Phase 1 built  
 **Input**: User description: "write up the spec for storing ids in mentions", following a review of how mentions work.
 
 ## Clarifications
@@ -173,3 +173,16 @@ Then it rebuilds every `element_mentions` row from the new text, drops rows whos
 - Mentions of series, books or chapters. Mentions still point only at story elements.
 - Formatting in descriptions, such as bold or lists.
 - Updating a description that is open in the editor while the element it mentions is renamed somewhere else. When it's saved, the old name is kept as the mention's own text.
+
+## As built
+
+### Phase 1
+
+- `MentionParser` reads `{{text|id}}`, taking the id after the last `|`. `MentionService.resolveMentions` gives a description as it would be stored, with its mentions. `replaceSourceMentions` stores that text and gives it back, and each kind's service puts it on the object it returns, so responses have the ids.
+- `MentionTextRepository` holds the map from source type to column and rebuilds a description's rows. Its `renamed` is called from `StoryElementRepository.update`, which every kind uses, when the name changes. The name check is in `StoryElementRepository.insert` and `update`.
+- `V7__mention_ids` is in `backend/src/main/java/db/migration`. It keeps its own copy of the parsing and matching rules, so later changes to the app don't change what it does. Its test runs the rewrite in a transaction that it rolls back.
+- **Changed from the spec:** in `POST /api/descriptions/mentions/resolve`, each item keeps its `mentionText` field, which is now the mention's text, in place of a new `text` field.
+- `MentionText` no longer takes `sourceType` and `sourceId`: showing a mention doesn't depend on whose description it is. Mention links are now underlined. Before, they looked like plain text.
+- Lookups are kept in `lib/elementLookup.ts`. The API layer sends a `storyhelper:data-deleted` window event after any delete, and the lookups are forgotten then. That way, tests that mock the API don't need to know about it.
+- A mention written by name and shown without being saved, which only text saved outside the app can have, shows as written, braces and all, marked "Not found".
+- Not yet checked: the migration on Postgres. Its column change uses `ALTER COLUMN … SET DATA TYPE`, which H2 and Postgres both accept.

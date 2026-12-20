@@ -57,8 +57,6 @@ export function CharacterCard({ character, onEdit, onDelete, onManageRelationshi
         )}
         <MentionText
           text={character.biography}
-          sourceType="CHARACTER"
-          sourceId={character.id}
           className="text-sm text-muted-foreground line-clamp-2"
         />
         {character.relationships.length > 0 && (

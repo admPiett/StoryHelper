@@ -236,7 +236,9 @@ public class EventService {
 
     /** The description's {{mentions}}, which must each name an element. */
     private Mono<Void> saveMentions(Event event) {
-        return mentionService.replaceSourceMentions(MentionSourceType.EVENT, event.getId(), event.getDescription()).then();
+        return mentionService.replaceSourceMentions(MentionSourceType.EVENT, event.getId(), event.getDescription())
+                .doOnNext(event::setDescription)
+                .then();
     }
 
     private Mono<Event> findOrNotFound(Long id) {

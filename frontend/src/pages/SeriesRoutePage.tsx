@@ -60,8 +60,6 @@ export function SeriesRoutePage() {
               <h2 className="font-semibold">{seriesInfo.title}</h2>
               <MentionText
                 text={seriesInfo.description}
-                sourceType="SERIES"
-                sourceId={seriesInfo.seriesId}
                 className="text-sm text-muted-foreground"
               />
             </div>

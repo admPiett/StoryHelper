@@ -285,7 +285,7 @@ function ChapterRow({
               <div className="group mt-2 flex items-start gap-2">
                 <div className="min-w-0 flex-1">
                   {chapter.description?.trim() ? (
-                    <MentionText text={chapter.description} sourceType="CHAPTER" sourceId={chapter.id} className="text-sm" />
+                    <MentionText text={chapter.description} className="text-sm" />
                   ) : (
                     <button type="button" onClick={startEditing} className="text-sm italic text-muted-foreground hover:text-foreground">
                       Add a description…

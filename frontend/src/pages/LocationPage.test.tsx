@@ -9,9 +9,8 @@ const apiMock = vi.hoisted(() => ({
   locationApi: { getAll: vi.fn(), getById: vi.fn() },
   seriesApi: { getAll: vi.fn() },
   bookApi: { getBySeriesId: vi.fn() },
-  mentionApi: { previewDescriptionRender: vi.fn() },
   linkApi: { getAll: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(), getReferences: vi.fn() },
-  elementApi: { listAll: vi.fn() },
+  elementApi: { listAll: vi.fn(), lookup: vi.fn() },
 }))
 
 vi.mock('@/lib/api', () => ({ ...apiMock, extractApiError: () => 'error' }))
@@ -33,7 +32,7 @@ describe('LocationPage', () => {
     apiMock.locationApi.getById.mockImplementation(async (id: number) => ({
       data: {
         ...summary(id, id === 1 ? 'Hobbiton' : 'Bree'),
-        description: id === 9 ? 'Where {{Barliman}} keeps the inn.' : undefined,
+        description: id === 9 ? 'Where {{Barliman|4}} keeps the inn.' : undefined,
         containedLocations: [],
         parentLocations: [],
         associatedSeries: [{ id: 1, title: 'Middle-earth' }],
@@ -42,13 +41,7 @@ describe('LocationPage', () => {
     }))
     apiMock.seriesApi.getAll.mockResolvedValue({ data: [] })
     apiMock.bookApi.getBySeriesId.mockResolvedValue({ data: [] })
-    apiMock.mentionApi.previewDescriptionRender.mockResolvedValue({
-      data: [
-        { type: 'TEXT', text: 'Where ' },
-        { type: 'MENTION_LINK', text: '{{Barliman}}', elementId: 4, kind: 'CHARACTER' },
-        { type: 'TEXT', text: ' keeps the inn.' },
-      ],
-    })
+    apiMock.elementApi.lookup.mockResolvedValue({ data: [{ id: 4, kind: 'CHARACTER', name: 'Barliman Butterbur' }] })
     apiMock.linkApi.getAll.mockResolvedValue({ data: [] })
     apiMock.linkApi.getReferences.mockResolvedValue({
       data: [{ sourceType: 'CHAPTER', sourceId: 30, sourceTitle: 'At the Sign of the Prancing Pony' }],
@@ -69,10 +62,8 @@ describe('LocationPage', () => {
     await waitFor(() => expect(apiMock.locationApi.getAll).toHaveBeenCalled())
     expect(apiMock.locationApi.getById).not.toHaveBeenCalledWith(1)
 
-    expect(await screen.findByRole('link', { name: '{{Barliman}}' })).toHaveAttribute('href', '/characters/4')
-    expect(apiMock.mentionApi.previewDescriptionRender).toHaveBeenCalledWith(
-      expect.objectContaining({ sourceType: 'LOCATION', sourceId: 9 }),
-    )
+    expect(await screen.findByRole('link', { name: 'Barliman' })).toHaveAttribute('href', '/characters/4')
+    expect(apiMock.elementApi.lookup).toHaveBeenCalledWith([4])
 
     const mentioned = screen.getByRole('region', { name: 'Mentioned in' })
     expect(await within(mentioned).findByRole('link', { name: 'At the Sign of the Prancing Pony' })).toHaveAttribute(

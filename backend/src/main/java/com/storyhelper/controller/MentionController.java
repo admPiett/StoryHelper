@@ -2,9 +2,6 @@ package com.storyhelper.controller;
 
 import com.storyhelper.dto.MentionSourceType;
 import com.storyhelper.dto.MentionSuggestionResponse;
-import com.storyhelper.dto.RenderedMentionSegmentResponse;
-import com.storyhelper.model.ElementMention;
-import com.storyhelper.service.MentionRenderService;
 import com.storyhelper.service.MentionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -20,14 +17,13 @@ import reactor.core.publisher.Mono;
 
 import java.util.List;
 
-/** {{Name}} mentions: suggestions while typing, checking a description's mentions, and showing them. */
+/** {{text|id}} mentions: suggestions while typing, and checking a description's mentions. */
 @RestController
 @RequestMapping("/api")
 @RequiredArgsConstructor
 public class MentionController {
 
     private final MentionService mentionService;
-    private final MentionRenderService mentionRenderService;
 
     /**
      * Elements of every kind whose names contain q. Given the description's source, those in its own
@@ -40,6 +36,11 @@ public class MentionController {
         return mentionService.getSuggestions(q, sourceType, sourceId);
     }
 
+    /**
+     * Checks a description's mentions without saving it: 400 for a mention by name that names
+     * nothing, 409 for one that names several. Gives the description as it would be stored, with
+     * every mention's id, and its mentions of elements that exist.
+     */
     @PostMapping("/descriptions/mentions/resolve")
     @ResponseStatus(HttpStatus.OK)
     public Mono<MentionResolveResponse> resolveMentions(@RequestBody MentionResolveRequest request) {
@@ -47,18 +48,12 @@ public class MentionController {
                 .map(MentionController::toResolveResponse);
     }
 
-    @PostMapping("/descriptions/preview-render")
-    @ResponseStatus(HttpStatus.OK)
-    public Mono<List<RenderedMentionSegmentResponse>> previewRender(@RequestBody MentionResolveRequest request) {
-        return mentionRenderService.previewSegments(request.sourceType(), request.sourceId(), request.description());
-    }
-
-    private static MentionResolveResponse toResolveResponse(List<ElementMention> mentions) {
-        List<MentionResolutionItem> items = mentions.stream()
+    private static MentionResolveResponse toResolveResponse(MentionService.Prepared prepared) {
+        List<MentionResolutionItem> items = prepared.mentions().stream()
                 .map(mention -> new MentionResolutionItem(mention.getTargetElementId(), mention.getMentionText(),
                         mention.getStartOffset(), mention.getEndOffset()))
                 .toList();
-        return new MentionResolveResponse(items.size(), items);
+        return new MentionResolveResponse(prepared.text(), items.size(), items);
     }
 
     public record MentionResolveRequest(MentionSourceType sourceType, Long sourceId, String description) {
@@ -67,6 +62,6 @@ public class MentionController {
     public record MentionResolutionItem(Long elementId, String mentionText, Integer startOffset, Integer endOffset) {
     }
 
-    public record MentionResolveResponse(Integer mentionCount, List<MentionResolutionItem> mentions) {
+    public record MentionResolveResponse(String description, Integer mentionCount, List<MentionResolutionItem> mentions) {
     }
 }

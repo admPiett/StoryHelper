@@ -17,7 +17,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
 })
 
 describe('MentionInput', () => {
-  it('suggests elements of every kind, says what each is, and inserts the chosen name', async () => {
+  it('suggests elements of every kind, says what each is, and inserts the chosen one with its id', async () => {
     const user = userEvent.setup()
     mentionApiMock.getSuggestions.mockResolvedValue({
       data: [{ elementId: 1, kind: 'LOCATION', name: 'Aria Vale', type: 'Building' }],
@@ -55,6 +55,6 @@ describe('MentionInput', () => {
 
     await user.click(screen.getByRole('button', { name: /^\{\{Aria Vale\}\}/ }))
 
-    expect(onChange).toHaveBeenLastCalledWith('{{Aria Vale}}')
+    expect(onChange).toHaveBeenLastCalledWith('{{Aria Vale|1}}')
   })
 })

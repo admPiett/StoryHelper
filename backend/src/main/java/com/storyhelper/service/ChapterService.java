@@ -166,6 +166,7 @@ public class ChapterService {
     private Mono<Chapter> syncMentions(Chapter saved) {
         return mentionService
                 .replaceSourceMentions(MentionSourceType.CHAPTER, saved.getId(), saved.getDescription())
+                .doOnNext(saved::setDescription)
                 .thenReturn(saved);
     }
 

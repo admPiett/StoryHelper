@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { notifyDataDeleted } from '@/lib/dataEvents'
 import { isNavigationWrite, notifyNavigationDataChanged } from '@/lib/navigationEvents'
 
 const api = axios.create({
@@ -6,10 +7,14 @@ const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 })
 
-// Let the navigation panel know when the series or books it lists have changed.
+// Let the navigation panel know when the series or books it lists have changed, and anything that
+// keeps elements know when one may have been deleted.
 api.interceptors.response.use((response) => {
   if (isNavigationWrite(response.config.method, response.config.url)) {
     notifyNavigationDataChanged()
+  }
+  if (response.config.method?.toLowerCase() === 'delete') {
+    notifyDataDeleted()
   }
   return response
 })
@@ -483,20 +488,18 @@ export interface MentionResolveRequest {
   description: string
 }
 
-export interface MentionPreviewRequest {
-  sourceType: MentionSourceType
-  sourceId: number
-  description: string
+/** A description's mentions, checked: the description as it would be stored, with every mention's id. */
+export interface MentionResolveResponse {
+  description: string | null
+  mentionCount: number
+  mentions: { elementId: number; mentionText: string; startOffset: number; endOffset: number }[]
 }
 
-export type RenderedMentionSegmentType = 'TEXT' | 'MENTION_LINK' | 'MENTION_MISSING'
-
-export interface RenderedMentionSegment {
-  type: RenderedMentionSegmentType
-  text: string
-  /** The element a MENTION_LINK names. */
-  elementId?: number
-  kind?: ElementKind
+/** What a shown mention needs to link to an element. */
+export interface ElementLookup {
+  id: number
+  kind: ElementKind
+  name: string
 }
 
 /** A description that mentions an element. */
@@ -602,6 +605,8 @@ export const elementApi = {
       if (!data.hasNext || data.content.length === 0) return all
     }
   },
+  /** The elements with these ids (at most 200); ids that name nothing are left out. */
+  lookup: (ids: number[]) => api.get<ElementLookup[]>('/elements/lookup', { params: { ids: ids.join(',') } }),
 }
 
 // --- Calendars ---
@@ -894,10 +899,9 @@ export const mentionApi = {
         ...(source?.sourceId ? { sourceType: source.sourceType, sourceId: source.sourceId } : {}),
       },
     }),
+  /** Checks a description's mentions without saving it: 400 for a name that names nothing, 409 for several. */
   resolveDescriptionMentions: (payload: MentionResolveRequest) =>
-    api.post('/descriptions/mentions/resolve', payload),
-  previewDescriptionRender: (payload: MentionPreviewRequest) =>
-    api.post<RenderedMentionSegment[]>('/descriptions/preview-render', payload),
+    api.post<MentionResolveResponse>('/descriptions/mentions/resolve', payload),
 }
 
 // --- Links between elements ---

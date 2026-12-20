@@ -72,7 +72,7 @@ export function BookOverviewPage() {
               <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Description</dt>
               <dd className="mt-1">
                 {book.description?.trim() ? (
-                  <MentionText text={book.description} sourceType="BOOK" sourceId={book.id} className="text-sm" />
+                  <MentionText text={book.description} className="text-sm" />
                 ) : (
                   <EmptyText>No description yet.</EmptyText>
                 )}

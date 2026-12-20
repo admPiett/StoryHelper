@@ -115,6 +115,7 @@ The UI will be available at `http://localhost:5173`.
 | PUT    | `/api/elements/{id}/links/{linkId}`        | Change one of the element's links: `{ "role", "notes", "period" }`, replacing all three. Works from either end. Returns the element's links. For organization–organization links the role is given and returned as seen from the element in the path (the same link is `PART_OF` from one end and `PARENT_OF` from the other), and *Part of* links can't loop (400) |
 | DELETE | `/api/elements/{id}/links/{linkId}`        | Remove one of the element's links, from either end. Returns the element's links |
 | GET    | `/api/elements/{id}/references`            | Where the element is mentioned: `[{ sourceType, sourceId, sourceTitle, excerpt }]`, one per description |
+| GET    | `/api/elements/lookup?ids=3,7,12`          | The elements with these ids, `[{ id, kind, name }]`, for showing mentions of them. Ids that name nothing are left out. At most 200 ids (400) |
 | GET    | `/api/characters`                          | List all (optional `?search=`) |
 | GET    | `/api/characters/{id}`                     | Get by ID                      |
 | GET    | `/api/characters?seriesId={id}`            | List characters in a series |
@@ -130,8 +131,7 @@ The UI will be available at `http://localhost:5173`.
 | POST   | `/api/characters/{charId}/chapters/{chapterId}` | Associate character to chapter |
 | DELETE | `/api/characters/{charId}/chapters/{chapterId}` | Remove character from chapter |
 | GET    | `/api/mentions/suggestions?q={text}&sourceType={type}&sourceId={id}` | Mention type-ahead: `[{ elementId, kind, name, type }]`, up to 10. With a source (`SERIES`, `BOOK`, `CHAPTER` or an element kind, and its id), elements in the source's series come first |
-| POST   | `/api/descriptions/mentions/resolve`       | Resolve mention tokens to element ids |
-| POST   | `/api/descriptions/preview-render`         | Preview rendered mention segments: `{ type, text, elementId, kind }` |
+| POST   | `/api/descriptions/mentions/resolve`       | Check a description's mentions without saving it: `{ sourceType, sourceId, description }`. Returns `{ description, mentionCount, mentions }`, with the description as it would be stored, every mention given its id. 400 for a mention by name that names nothing, 409 for one that names several |
 | GET    | `/api/locations`                           | List locations (supports `seriesId`, `bookId`, `type`, `search`) |
 | GET    | `/api/locations/{id}`                      | Get location detail with containment + associations |
 | POST   | `/api/locations`                           | Create location |
@@ -344,17 +344,25 @@ The choice is kept in the page's address, such as `?asOf=day:12`, `?asOf=event:4
 
 The descriptions of series, books, chapters, characters, locations, events, objects and organizations, and a series' setting, can mention any character, location, event, object or organization. A mention in a setting is listed under **Series settings** on the element's page.
 
+A mention is stored as `{{text|id}}`: the id of the element it points at, and the text shown for it, such as `{{Captain Aria Vale|42}}` or `{{the captain|42}}`.
+
 Authoring:
 
 - Type `{{` to open type-ahead suggestions. Each shows what it is, such as "Location · Town". Those in the description's own series come first.
-- Select a suggestion to insert a token like `{{Captain Aria Vale}}`.
-- On save, each mention is resolved to an element id. A name is looked for in the description's own series first, then everywhere. If two elements share the name at the same step, the save is refused until one is renamed; a name that matches nothing is refused too.
+- Select a suggestion to insert a mention of that element, with its id. Two elements can share a name: the one picked is the one mentioned.
+- The text before the `|` can be changed to show something other than the name, such as "Strider" for Aragorn.
+- A mention typed by name, `{{Captain Aria Vale}}`, gets its id on save. The name is looked for in the description's own series first, then everywhere. If two elements share the name at the same step, the save is refused; a name that matches nothing is refused too.
+- Element names can't contain `{{`, `}}` or `|`.
+
+Renaming and deleting:
+
+- Renaming an element changes every mention of it that shows its old name. Mentions with their own text keep it.
+- If a mentioned element is deleted, the mention stays, shown greyed and struck through with no link, and the description can still be saved. Deleting an element also deletes the mentions in its own description.
 
 Rendering:
 
-- Valid mentions render as links to the element's page.
+- Mentions render as links to the element's page, showing their text without braces. The page looks up every element its descriptions mention in one request.
 - Invalid or partial tokens (for example `{{` without closing) remain plain text.
-- If a mentioned element is deleted, the mention remains visible and is rendered as a non-clickable missing reference. Deleting an element also deletes the mentions in its own description.
 
 Reverse references:
 
@@ -374,7 +382,7 @@ What elements share:
 - **Places in the story.** `element_series`, `element_books` and `element_chapters` record which series, books and chapters an element is in. Book and chapter links have a role, a key flag and notes. `ElementPlacementService` keeps the rules from [Story Hierarchy](#story-hierarchy) for every kind.
 - **Links between elements.** `element_links` holds links between kinds, such as an object and its owner. Only the pairs listed in `ElementLinkType` can be linked, each with its own roles. A link is stored once, from the pair's source kind, and read from both ends; a pair can be linked more than once. `ElementLinkService` keeps the rules.
 - **Periods.** `relationship_periods` holds when a link, character relationship or containment is true: a timeline series and two bounds, each a day or an event or chapter with an edge and an offset. A period points at the one relationship it belongs to (`element_link_id`, `character_relationship_id` or `location_containment_id`) and is deleted with it. `PeriodService` checks, resolves and freezes them.
-- **Mentions.** `element_mentions` records the mentions in every description, each pointing at an element of any kind. `MentionResolver` finds the element a name means: in the description's own series first, then everywhere.
+- **Mentions.** Descriptions hold their mentions as `{{text|id}}`. `element_mentions` indexes them: one row per mention of an element that exists, with its text and where it is. `MentionService` gives mentions typed by name their ids on save, using `MentionResolver` to find the element a name means (in the description's own series first, then everywhere). `MentionTextRepository` knows which column each kind of description is in, and renames mentions when an element is renamed. The `V7__mention_ids` migration gave existing mentions their ids.
 - **Deleting.** Deleting an element deletes its `story_elements` row and the mentions in its description. The database then removes its details, places, links and relationships, and clears mentions of it.
 
 Relationships within a kind keep their own tables: `character_relationships`, `location_containment` and `event_relationships`. Their keys point at the details tables, so they can only join two elements of that kind.

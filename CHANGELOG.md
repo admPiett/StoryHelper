@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-12-19 - Mention ids, phase 1 (Feature 014)
+
+### Changed
+- **Mentions store the id of the element they point at**, as `{{text|id}}`. Picking a suggestion writes the chosen element's id, so two elements with the same name can each be mentioned. A mention typed by name, `{{Name}}`, gets its id when saved, found as before.
+- **A mention can show its own text**, such as `{{Strider|17}}` linking to Aragorn.
+- **Mentions show without braces**, as underlined links. A page looks up every element its descriptions mention in one request (`GET /api/elements/lookup`), in place of one request per description.
+- Until phase 2 adds the chip editor, the description box shows the `|id` part.
+
+### Fixed
+- **Renaming an element no longer breaks the descriptions that mention it.** Mentions showing its old name change to the new one, and the descriptions can still be saved.
+- **Deleting an element no longer stops descriptions that mention it from being saved.** Its mentions stay, shown greyed and struck through.
+- A mention can't quietly start pointing at another element when names or series change.
+
+### Removed
+- `POST /api/descriptions/preview-render` and `MentionRenderService`, now that the browser shows mentions, and the unused `MentionSyncService`.
+
+### Migration
+- `V7__mention_ids` gives every existing mention its id. A mention with a stored row whose element still exists keeps that element, taking its current name if it was renamed. Others are found by name as before. One that names nothing becomes `{{text|0}}` and shows as gone. `element_mentions.mention_text` is widened to 400 characters.
+- Element names can no longer contain `{{`, `}}` or `|` (400). Existing names are left alone.
+
+### Validation
+- Backend: `mvn test` PASS (160 tests, 0 failures), including new tests for saving, renaming, deleting, lookups, names and the migration.
+- Frontend: `tsc` PASS, `vitest` PASS (35 files, 109 tests), including new tests for `MentionText` and mention parsing, `vite build` PASS, ESLint shows 4 of the 5 earlier problems (the one in `MentionText` is gone).
+
 ## 2026-12-18 - Series setting
 
 ### Added

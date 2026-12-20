@@ -3,6 +3,7 @@ package com.storyhelper.controller;
 import com.storyhelper.dto.ElementLinkDtos.LinkRequest;
 import com.storyhelper.dto.ElementLinkDtos.LinkedElement;
 import com.storyhelper.dto.ElementLinkDtos.NewLinkRequest;
+import com.storyhelper.dto.ElementLookup;
 import com.storyhelper.dto.ElementSummary;
 import com.storyhelper.dto.MentionReference;
 import com.storyhelper.dto.PaginatedResponse;
@@ -83,6 +84,15 @@ public class ElementController {
     @DeleteMapping("/{id}/links/{linkId}")
     public Mono<List<LinkedElement>> removeLink(@PathVariable Long id, @PathVariable Long linkId) {
         return linkService.remove(id, linkId);
+    }
+
+    /**
+     * The elements with the given ids, as { id, kind, name }: what shown mentions need. Ids that
+     * name nothing are left out. At most 200 ids (400).
+     */
+    @GetMapping("/lookup")
+    public Mono<List<ElementLookup>> lookup(@RequestParam(required = false) List<Long> ids) {
+        return mentionService.lookup(ids);
     }
 
     /** The descriptions that mention the element. */

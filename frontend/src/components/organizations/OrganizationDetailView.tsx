@@ -72,8 +72,6 @@ export function OrganizationDetailView({ organization, onEdit }: OrganizationDet
       {organization.description ? (
         <MentionText
           text={organization.description}
-          sourceType="ORGANIZATION"
-          sourceId={organization.id}
           className="whitespace-pre-wrap text-sm text-muted-foreground"
         />
       ) : (

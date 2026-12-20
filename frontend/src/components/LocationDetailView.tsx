@@ -58,8 +58,6 @@ export function LocationDetailView({
         {location.description ? (
           <MentionText
             text={location.description}
-            sourceType="LOCATION"
-            sourceId={location.id}
             className="text-sm whitespace-pre-wrap text-muted-foreground"
           />
         ) : (

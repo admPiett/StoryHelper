@@ -109,8 +109,6 @@ export function SeriesSelectionPage() {
                 </div>
                 <MentionText
                   text={entry.description}
-                  sourceType="SERIES"
-                  sourceId={entry.seriesId}
                   className="text-sm text-muted-foreground"
                 />
                 <Button className="w-full" onClick={() => onSelect(entry)}>

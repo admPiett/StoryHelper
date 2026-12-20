@@ -97,8 +97,6 @@ export function SeriesAboutPage() {
             {series.description ? (
               <MentionText
                 text={series.description}
-                sourceType="SERIES"
-                sourceId={series.id}
                 className="whitespace-pre-wrap text-sm text-muted-foreground"
               />
             ) : (
@@ -114,8 +112,6 @@ export function SeriesAboutPage() {
             {series.setting ? (
               <MentionText
                 text={series.setting}
-                sourceType="SERIES_SETTING"
-                sourceId={series.id}
                 className="whitespace-pre-wrap text-sm"
               />
             ) : (

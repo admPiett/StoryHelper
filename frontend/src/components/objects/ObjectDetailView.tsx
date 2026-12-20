@@ -62,8 +62,6 @@ export function ObjectDetailView({ object, onEdit }: ObjectDetailViewProps) {
       {object.description ? (
         <MentionText
           text={object.description}
-          sourceType="OBJECT"
-          sourceId={object.id}
           className="whitespace-pre-wrap text-sm text-muted-foreground"
         />
       ) : (

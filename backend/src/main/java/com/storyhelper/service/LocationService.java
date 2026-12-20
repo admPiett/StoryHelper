@@ -105,7 +105,9 @@ public class LocationService {
 
     /** The description's {{mentions}}, which must each name an element. */
     private Mono<Void> saveMentions(Location location) {
-        return mentionService.replaceSourceMentions(MentionSourceType.LOCATION, location.getId(), location.getDescription()).then();
+        return mentionService.replaceSourceMentions(MentionSourceType.LOCATION, location.getId(), location.getDescription())
+                .doOnNext(location::setDescription)
+                .then();
     }
 
     /** The series and books asked for, plus the series of those books; the name must be free in all of them. */
