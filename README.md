@@ -344,14 +344,16 @@ The choice is kept in the page's address, such as `?asOf=day:12`, `?asOf=event:4
 
 The descriptions of series, books, chapters, characters, locations, events, objects and organizations, and a series' setting, can mention any character, location, event, object or organization. A mention in a setting is listed under **Series settings** on the element's page.
 
-A mention is stored as `{{text|id}}`: the id of the element it points at, and the text shown for it, such as `{{Captain Aria Vale|42}}` or `{{the captain|42}}`.
+A mention is stored as `{{text|id}}`: the id of the element it points at, and the text shown for it, such as `{{Captain Aria Vale|42}}` or `{{the captain|42}}`. The description fields never show the id: each mention is a chip.
 
 Authoring:
 
-- Type `{{` to open type-ahead suggestions. Each shows what it is, such as "Location · Town". Those in the description's own series come first.
-- Select a suggestion to insert a mention of that element, with its id. Two elements can share a name: the one picked is the one mentioned.
-- The text before the `|` can be changed to show something other than the name, such as "Strider" for Aragorn.
-- A mention typed by name, `{{Captain Aria Vale}}`, gets its id on save. The name is looked for in the description's own series first, then everywhere. If two elements share the name at the same step, the save is refused; a name that matches nothing is refused too.
+- Type `{{` to open type-ahead suggestions. Each shows what it is, such as "Location · Town". Those in the description's own series come first. Up, Down and Enter (or Tab) choose one, and Escape closes the list; a click works too.
+- Choosing a suggestion puts in a chip for that element. Two elements can share a name: the one chosen is the one mentioned. Hovering a chip shows the element's kind and name.
+- Click a chip to change the text it shows, such as "Strider" for Aragorn. Leave the text empty to show the name again.
+- Backspace or Delete next to a chip removes the whole chip.
+- Copying chips copies their `{{text|id}}` form, and pasting that text gives chips back.
+- A mention typed in full by name, `{{Captain Aria Vale}}`, becomes a chip as soon as the closing braces are typed, if it names one element. Otherwise it stays as text and gets its id on save. The name is looked for in the description's own series first, then everywhere. If two elements share the name at the same step, the save is refused; a name that matches nothing is refused too.
 - Element names can't contain `{{`, `}}` or `|`.
 
 Renaming and deleting:
@@ -399,7 +401,7 @@ The frontend describes the same kinds for the screens in `frontend/src/lib/kinds
 4. To link it to other kinds, add the pairs to `ElementLinkType`, and to `LINK_PAIRS` in `frontend/src/lib/links.ts`.
 5. Add it to the `ElementKind` type in `frontend/src/lib/api.ts`, to `MentionSourceType` in the backend, and to `KINDS` in `frontend/src/lib/kinds.ts`. The chapter and book pages then show it with no other changes, and it can be mentioned.
 
-The kind's own list page and form are still written for it. Its page gets links and mentions from `ElementLinks` and `MentionReferences`, and its description field from `MentionInput` and `MentionText`.
+The kind's own list page and form are still written for it. Its page gets links and mentions from `ElementLinks` and `MentionReferences`, and its description field from `MentionEditor` and `MentionText`.
 
 ### Changing the schema
 

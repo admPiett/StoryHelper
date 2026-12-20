@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { MentionInput } from '@/components/MentionInput'
+import { MentionEditor } from '@/components/MentionEditor'
 import {
   Select,
   SelectContent,
@@ -232,7 +232,7 @@ export function CharacterForm({
 
       <div className="space-y-1">
         <Label htmlFor="biography">Biography</Label>
-        <MentionInput
+        <MentionEditor
           id="biography"
           value={watch('biography') ?? ''}
           onChange={(next) => setValue('biography', next, { shouldDirty: true })}

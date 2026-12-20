@@ -16,7 +16,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { ChapterForm } from '@/components/ChapterForm'
-import { MentionInput } from '@/components/MentionInput'
+import { MentionEditor } from '@/components/MentionEditor'
 import { MentionText } from '@/components/MentionText'
 import { Badge } from '@/components/ui/badge'
 import { useCalendar } from '@/hooks/useCalendars'
@@ -264,7 +264,7 @@ function ChapterRow({
                 <label htmlFor={inputId} className="sr-only">
                   Description of {chapter.title}
                 </label>
-                <MentionInput
+                <MentionEditor
                   id={inputId}
                   value={draft}
                   onChange={setDraft}

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { MentionInput } from '@/components/MentionInput'
+import { MentionEditor } from '@/components/MentionEditor'
 import {
   Select,
   SelectContent,
@@ -137,7 +137,7 @@ export function LocationForm({
 
       <div className="space-y-1">
         <Label htmlFor="location-description">Description</Label>
-        <MentionInput
+        <MentionEditor
           id="location-description"
           value={description}
           onChange={setDescription}

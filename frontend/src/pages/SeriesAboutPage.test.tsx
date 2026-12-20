@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { typeInto } from '@/test/editorInput'
 import { SeriesAboutPage } from '@/pages/SeriesAboutPage'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
@@ -42,6 +43,7 @@ describe('SeriesAboutPage', () => {
     vi.clearAllMocks()
     apiMock.seriesApi.getDetails.mockResolvedValue({ data: lotr })
     apiMock.mentionApi.resolveDescriptionMentions.mockResolvedValue({ data: [] })
+    apiMock.mentionApi.getSuggestions.mockResolvedValue({ data: [] })
   })
 
   it('shows the description and setting, and edits them', async () => {
@@ -55,7 +57,9 @@ describe('SeriesAboutPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Edit' }))
     expect(screen.getByLabelText('Title')).toHaveValue('The Lord of the Rings')
-    await user.type(screen.getByLabelText('Setting'), 'Middle-earth at the end of the Third Age.')
+    const settingField = screen.getByLabelText('Setting')
+    await user.click(settingField)
+    act(() => typeInto(settingField, 'Middle-earth at the end of the Third Age.'))
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
     expect(apiMock.mentionApi.resolveDescriptionMentions).toHaveBeenCalledWith(
@@ -79,7 +83,9 @@ describe('SeriesAboutPage', () => {
     renderPage()
 
     await user.click(await screen.findByRole('button', { name: 'Edit' }))
-    await user.type(screen.getByLabelText('Setting'), 'Ruled by {{{{Nobody}}')
+    const settingField = screen.getByLabelText('Setting')
+    await user.click(settingField)
+    act(() => typeInto(settingField, 'Ruled by {{Nobody}}'))
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Setting mentions could not be resolved')

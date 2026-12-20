@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { MentionInput } from '@/components/MentionInput'
+import { MentionEditor } from '@/components/MentionEditor'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { EventLinksPicker, type EventLinks } from '@/components/EventLinksPicker'
 import { StoryDayInput } from '@/components/dates/StoryDayInput'
@@ -159,7 +159,7 @@ export function EventForm({ event, defaultLinks = NO_LINKS, isLoading, onSubmit,
 
       <div className="space-y-1">
         <Label htmlFor="event-description">Description</Label>
-        <MentionInput
+        <MentionEditor
           id="event-description"
           value={description}
           onChange={setDescription}

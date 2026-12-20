@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { MentionInput } from '@/components/MentionInput'
+import { MentionEditor } from '@/components/MentionEditor'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CheckList } from '@/components/CheckList'
 import {
@@ -187,7 +187,7 @@ export function ObjectForm({ object, defaults, isLoading, onSubmit, onCancel }: 
 
       <div className="space-y-1.5">
         <Label htmlFor="object-description">Description</Label>
-        <MentionInput
+        <MentionEditor
           id="object-description"
           value={description}
           onChange={setDescription}

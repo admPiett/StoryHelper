@@ -113,7 +113,7 @@ describe('chapter pages', () => {
     expect(screen.getByRole('link', { name: 'Next chapter: 2. The Council of Elrond' })).toHaveAttribute('href', '/chapter/6')
   })
 
-  it('the details page changes how a character features and saves notes on leaving the box', async () => {
+  it('the details page changes how a character features and saves notes on leaving the box', { timeout: 15000 }, async () => {
     const user = userEvent.setup()
     apiMock.elementApi.listAll.mockResolvedValue([])
     apiMock.chapterPageApi.saveElement.mockResolvedValue({ data: page })

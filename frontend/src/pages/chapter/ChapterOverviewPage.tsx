@@ -25,7 +25,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { MentionInput } from '@/components/MentionInput'
+import { MentionEditor } from '@/components/MentionEditor'
 import { MentionText } from '@/components/MentionText'
 import { ElementHighlights, EmptyText, ProgressTile } from '@/components/chapter/OverviewCards'
 import { ChapterTimingCard } from '@/components/dates/ChapterTimingCard'
@@ -230,7 +230,7 @@ function ChapterOverviewForm({ page, onClose, onSaved }: { page: ChapterPage; on
       </div>
       <div className="space-y-1">
         <Label htmlFor="chapter-description">Description</Label>
-        <MentionInput
+        <MentionEditor
           id="chapter-description"
           value={description}
           onChange={setDescription}

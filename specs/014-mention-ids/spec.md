@@ -2,7 +2,7 @@
 
 **Feature Branch**: `014-mention-ids`  
 **Created**: 2026-12-19  
-**Status**: Phase 1 built  
+**Status**: Built  
 **Input**: User description: "write up the spec for storing ids in mentions", following a review of how mentions work.
 
 ## Clarifications
@@ -186,3 +186,13 @@ Then it rebuilds every `element_mentions` row from the new text, drops rows whos
 - Lookups are kept in `lib/elementLookup.ts`. The API layer sends a `storyhelper:data-deleted` window event after any delete, and the lookups are forgotten then. That way, tests that mock the API don't need to know about it.
 - A mention written by name and shown without being saved, which only text saved outside the app can have, shows as written, braces and all, marked "Not found".
 - Not yet checked: the migration on Postgres. Its column change uses `ALTER COLUMN … SET DATA TYPE`, which H2 and Postgres both accept.
+
+### Phase 2
+
+- `MentionEditor` uses TipTap's StarterKit with every mark and block but paragraphs and line breaks turned off, plus `Mention` and `Placeholder`. Each line of the text is a paragraph. `lib/mentionDoc.ts` turns text into the editor's document. The editor's text comes back from `getText`, with each chip written by its `renderText` as `{{text|id}}`.
+- The suggestion list is drawn by the editor below the field, as before, not as a floating menu. A custom matcher finds the last `{{` before the cursor with no `}}` after it, as the old text box did. Suggestions are fetched when the query changes.
+- Chips are a React node view, `MentionChip`. It looks up its element through the same batched lookups as `MentionText`. A click on a chip reaches the editor through a React context, `ChipEditContext`, and opens a small form under the field for the chip's text.
+- **A mention typed in full** is found with the existing `POST /api/descriptions/mentions/resolve`, so it follows the same rules as saving.
+- **Labels:** the field's `<label htmlFor>` can't point at an editable `div`. The editor finds the label, names itself with `aria-labelledby`, and puts the cursor in the field when the label is clicked. So the forms didn't change.
+- **Tests:** jsdom has no layout, so `src/test/proseMirrorShims.ts`, loaded for every test, provides what ProseMirror asks for. user-event types into the DOM, and ProseMirror redraws under it, losing characters. So `src/test/editorInput.ts` types and pastes the way ProseMirror takes input: `typeInto` and `pasteInto`. Keys such as Enter, arrows and Backspace still go through user-event.
+- `getMentionTriggerContext` and `replaceMentionQuery` went with `MentionInput`.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildMentionToken, getMentionTriggerContext, parseMentions, replaceMentionQuery } from '@/lib/mentions'
+import { buildMentionToken, parseMentions } from '@/lib/mentions'
+import { cleanMentionText, findMentionTrigger, mentionTextToDoc } from '@/lib/mentionDoc'
 
 describe('parseMentions', () => {
   it('splits text and mentions, reading the id after the last bar', () => {
@@ -20,11 +21,30 @@ describe('parseMentions', () => {
   })
 })
 
-describe('choosing a suggestion', () => {
-  it('writes the chosen element with its id in place of what was typed', () => {
-    const value = 'Met {{Ari and left'
-    const context = getMentionTriggerContext(value, 'Met {{Ari'.length)
-    expect(replaceMentionQuery(value, context, 'Aria Vale', 42)).toBe('Met {{Aria Vale|42}} and left')
+describe('mention editor text', () => {
+  it('writes a mention as {{text|id}}, or {{Name}} without an id', () => {
+    expect(buildMentionToken(' Strider ', 17)).toBe('{{Strider|17}}')
     expect(buildMentionToken(' Bree ')).toBe('{{Bree}}')
+  })
+
+  it('finds the mention being typed', () => {
+    expect(findMentionTrigger('Met {{ Ari')).toEqual({ start: 4, query: 'Ari' })
+    expect(findMentionTrigger('Met {{Aria}} and')).toBeNull()
+    expect(findMentionTrigger('No braces')).toBeNull()
+  })
+
+  it('drops braces from text a chip is given', () => {
+    expect(cleanMentionText(' the {{Vale}} ')).toBe('the Vale')
+  })
+
+  it('makes a paragraph per line, with a chip per mention that has an id', () => {
+    expect(mentionTextToDoc('At {{the Vale|1}}\n\n{{Frodo}}')).toEqual({
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'At ' }, { type: 'mention', attrs: { id: '1', label: 'the Vale' } }] },
+        { type: 'paragraph' },
+        { type: 'paragraph', content: [{ type: 'text', text: '{{Frodo}}' }] },
+      ],
+    })
   })
 })

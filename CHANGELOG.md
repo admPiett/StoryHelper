@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-20 - Mention ids, phase 2 (Feature 014)
+
+### Changed
+- **Description fields show mentions as chips.** A new editor, `MentionEditor`, replaces the plain text box in all 12 description fields, and the `|id` part of a mention is never shown.
+  - Typing `{{` suggests elements as before. **Up**, **Down** and **Enter** (or **Tab**) now choose one, and **Escape** closes the list.
+  - Hovering a chip shows the kind and name of the element it points at. **Clicking a chip** changes the text it shows; leaving the text empty shows the name again.
+  - A chip for a deleted element is greyed and struck through. **Backspace** or **Delete** removes a whole chip.
+  - A mention typed in full, `{{Name}}`, becomes a chip once the closing braces are typed, if it names one element.
+  - Copying chips copies their `{{text|id}}` form, and pasting that text gives chips back.
+- `MentionInput` is removed. The editor is built on TipTap, which the chapter editor already uses, with `@tiptap/extension-mention`, `@tiptap/suggestion` and `@tiptap/extensions` added.
+
+### Validation
+- Frontend: `tsc` PASS, `vitest` PASS (35 files, 120 tests), including 9 new tests for the editor, `vite build` PASS, ESLint shows only the 4 existing problems.
+- Backend: unchanged from phase 1.
+
 ## 2026-12-19 - Mention ids, phase 1 (Feature 014)
 
 ### Changed

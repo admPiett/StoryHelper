@@ -143,3 +143,17 @@
     margin-top: 0;
   }
 }
+
+/* Description fields with mention chips: plain lines, and the placeholder while empty. */
+@layer components {
+  .mention-editor p {
+    margin: 0;
+  }
+  .mention-editor p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    pointer-events: none;
+    color: hsl(var(--muted-foreground));
+  }
+}

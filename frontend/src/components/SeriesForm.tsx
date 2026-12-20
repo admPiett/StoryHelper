@@ -3,7 +3,7 @@ import { extractApiError, mentionApi, type MentionSourceType, type SeriesDetail,
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { MentionInput } from '@/components/MentionInput'
+import { MentionEditor } from '@/components/MentionEditor'
 
 interface SeriesFormProps {
   /** The series being edited; a new one when left out. */
@@ -71,7 +71,7 @@ export function SeriesForm({ series, isLoading, onSubmit, onCancel }: SeriesForm
 
       <div className="space-y-1">
         <Label htmlFor="series-description">Description</Label>
-        <MentionInput
+        <MentionEditor
           id="series-description"
           value={description}
           onChange={setDescription}
@@ -84,7 +84,7 @@ export function SeriesForm({ series, isLoading, onSubmit, onCancel }: SeriesForm
 
       <div className="space-y-1">
         <Label htmlFor="series-setting">Setting</Label>
-        <MentionInput
+        <MentionEditor
           id="series-setting"
           value={setting}
           onChange={setSetting}
